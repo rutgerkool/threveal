@@ -124,6 +124,7 @@ if(THREVEAL_ENABLE_BPF)
   add_library(threveal_bpf STATIC
     src/collection/ebpf_loader.cpp
     src/collection/migration_tracker.cpp
+    src/recorder/recorder.cpp
   )
 
   # Include directories for BPF skeleton and common headers
