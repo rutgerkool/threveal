@@ -8,14 +8,20 @@
 #include "threveal/recorder/recorder.hpp"
 
 #include "threveal/collection/migration_tracker.hpp"
+#include "threveal/collection/pmu_sampler.hpp"
 #include "threveal/collection/thread_discovery.hpp"
 #include "threveal/core/events.hpp"
 #include "threveal/core/topology.hpp"
 #include "threveal/storage/recording.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <map>
+#include <mutex>
+#include <set>
+#include <span>
 #include <stop_token>
 #include <sys/types.h>
 #include <utility>
@@ -28,6 +34,91 @@ namespace
 {
 
 constexpr auto kPollInterval = std::chrono::milliseconds(10);
+constexpr auto kRescanInterval = std::chrono::milliseconds(10);
+
+/**
+ *  Collects PMU samples that arrive from many sampler threads at once.
+ */
+class SampleSink
+{
+  public:
+    void add(const core::PmuSample& sample)
+    {
+        std::lock_guard lock(mutex_);
+        samples_.push_back(sample);
+    }
+
+    [[nodiscard]] auto take() -> std::vector<core::PmuSample>
+    {
+        std::lock_guard lock(mutex_);
+        return std::exchange(samples_, {});
+    }
+
+  private:
+    std::mutex mutex_;
+    std::vector<core::PmuSample> samples_;
+};
+
+/**
+ *  One running PMU sampler per thread of the recorded process.
+ */
+class SamplerPool
+{
+  public:
+    SamplerPool(SampleSink& sink, std::chrono::microseconds interval) noexcept
+        : sink_(&sink), interval_(interval)
+    {
+    }
+
+    /**
+     *  Starts a sampler for every thread that does not have one yet.
+     */
+    void addThreads(std::span<const pid_t> tids)
+    {
+        for (auto tid : tids)
+        {
+            if (samplers_.contains(tid) || skipped_.contains(tid))
+            {
+                continue;
+            }
+
+            auto sampler = collection::PmuSampler::create(
+                tid,
+                [sink = sink_](const core::PmuSample& sample)
+                {
+                    sink->add(sample);
+                },
+                interval_);
+            if (!sampler)
+            {
+                skipped_.insert(tid);
+                continue;
+            }
+
+            // A running sampler must not move, so it is started only once it is in the map
+            auto& placed = samplers_.emplace(tid, std::move(*sampler)).first->second;
+            if (!placed.start())
+            {
+                samplers_.erase(tid);
+                skipped_.insert(tid);
+            }
+        }
+    }
+
+    void stopAll() noexcept
+    {
+        for (auto& [tid, sampler] : samplers_)
+        {
+            sampler.stop();
+        }
+    }
+
+  private:
+    SampleSink* sink_;
+    std::chrono::microseconds interval_;
+    std::map<pid_t, collection::PmuSampler> samplers_;
+    std::set<pid_t> skipped_;
+};
 
 /**
  *  Creates a migration tracker for one process that appends to the given events.
@@ -48,12 +139,13 @@ auto startTracker(pid_t pid, std::vector<core::MigrationEvent>& migrations)
 }
 
 /**
- *  Collects migrations until the duration has passed, the process exits or a stop is requested.
+ *  Collects events until the duration has passed, the process exits or a stop is requested.
  *
  *  @return     How long the process was recorded.
  */
-auto collectUntilDone(collection::MigrationTracker& tracker, const RecorderOptions& options,
-                      const std::stop_token& stop) -> std::chrono::nanoseconds
+auto collectUntilDone(collection::MigrationTracker& tracker, SamplerPool& samplers,
+                      const RecorderOptions& options, const std::stop_token& stop)
+    -> std::chrono::nanoseconds
 {
     auto started = std::chrono::steady_clock::now();
     auto elapsed = [started]
@@ -61,17 +153,43 @@ auto collectUntilDone(collection::MigrationTracker& tracker, const RecorderOptio
         return std::chrono::steady_clock::now() - started;
     };
 
-    while (!stop.stop_requested() && elapsed() < options.duration &&
-           collection::listThreads(options.pid))
+    // Polling returns as soon as events arrive, so threads are rescanned on their own schedule
+    auto next_rescan = std::chrono::steady_clock::now();
+    while (!stop.stop_requested() && elapsed() < options.duration)
     {
+        if (std::chrono::steady_clock::now() >= next_rescan)
+        {
+            auto tids = collection::listThreads(options.pid);
+            if (!tids)
+            {
+                break;
+            }
+            samplers.addThreads(*tids);
+            next_rescan = std::chrono::steady_clock::now() + kRescanInterval;
+        }
+
         // A failed poll, such as one interrupted by a signal, is retried on the next pass
         static_cast<void>(tracker.poll(kPollInterval));
     }
 
     auto recorded = elapsed();
+    samplers.stopAll();
     tracker.stop();
     static_cast<void>(tracker.poll(std::chrono::milliseconds(0)));
     return recorded;
+}
+
+/**
+ *  Adds events to the store in time order, so every insertion lands at the end.
+ */
+template <typename Event, typename Add>
+void addInTimeOrder(std::vector<Event> events, Add add)
+{
+    std::ranges::sort(events, {}, &Event::timestamp_ns);
+    for (const auto& event : events)
+    {
+        add(event);
+    }
 }
 
 }  // namespace
@@ -97,17 +215,25 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
         return std::unexpected(tracker.error());
     }
 
-    auto duration = collectUntilDone(*tracker, options, stop);
+    SampleSink sink;
+    SamplerPool samplers(sink, options.sample_interval);
+    auto duration = collectUntilDone(*tracker, samplers, options, stop);
 
     storage::Recording recording{
         .topology = std::move(*topology),
         .duration_ns = static_cast<std::uint64_t>(duration.count()),
         .events = {},
     };
-    for (const auto& migration : migrations)
-    {
-        recording.events.addMigration(migration);
-    }
+    addInTimeOrder(std::move(migrations),
+                   [&recording](const core::MigrationEvent& migration)
+                   {
+                       recording.events.addMigration(migration);
+                   });
+    addInTimeOrder(sink.take(),
+                   [&recording](const core::PmuSample& sample)
+                   {
+                       recording.events.addPmuSample(sample);
+                   });
     return recording;
 }
 

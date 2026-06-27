@@ -54,6 +54,11 @@ struct RecorderOptions
      *  How long to record before stopping on its own.
      */
     std::chrono::nanoseconds duration = std::chrono::seconds(10);
+
+    /**
+     *  How often each thread's PMU counters are sampled.
+     */
+    std::chrono::microseconds sample_interval = std::chrono::milliseconds(1);
 };
 
 /**
