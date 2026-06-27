@@ -301,8 +301,17 @@ if(THREVEAL_ENABLE_TESTING)
       Catch2::Catch2WithMain
     )
 
+    add_executable(test_recorder
+      tests/unit/test_recorder.cpp
+    )
+    target_link_libraries(test_recorder PRIVATE
+      threveal_bpf
+      Catch2::Catch2WithMain
+    )
+
     add_test(NAME ebpf_loader_tests COMMAND test_ebpf_loader)
     add_test(NAME migration_tracker_tests COMMAND test_migration_tracker)
+    add_test(NAME recorder_tests COMMAND test_recorder)
   endif()
 
   # Configure AddressSanitizer to work correctly with ctest
