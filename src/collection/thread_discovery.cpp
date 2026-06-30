@@ -9,9 +9,9 @@
 
 #include <algorithm>
 #include <charconv>
+#include <expected>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <string>
 #include <sys/types.h>
 #include <system_error>
@@ -20,13 +20,13 @@
 namespace threveal::collection
 {
 
-auto listThreads(pid_t pid) -> std::optional<std::vector<pid_t>>
+auto listThreads(pid_t pid) -> std::expected<std::vector<pid_t>, std::error_code>
 {
     std::error_code error;
     std::filesystem::directory_iterator entries("/proc/" + std::to_string(pid) + "/task", error);
     if (error)
     {
-        return std::nullopt;
+        return std::unexpected(error);
     }
 
     // The process can exit while its threads are listed, so iterate without exceptions
@@ -45,7 +45,7 @@ auto listThreads(pid_t pid) -> std::optional<std::vector<pid_t>>
     }
     if (error)
     {
-        return std::nullopt;
+        return std::unexpected(error);
     }
 
     std::ranges::sort(tids);

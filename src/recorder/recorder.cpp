@@ -24,6 +24,7 @@
 #include <span>
 #include <stop_token>
 #include <sys/types.h>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -160,11 +161,16 @@ auto collectUntilDone(collection::MigrationTracker& tracker, SamplerPool& sample
         if (std::chrono::steady_clock::now() >= next_rescan)
         {
             auto tids = collection::listThreads(options.pid);
-            if (!tids)
+            if (!tids && tids.error() == std::errc::no_such_file_or_directory)
             {
                 break;
             }
-            samplers.addThreads(*tids);
+
+            // Other errors, such as running out of file descriptors, only skip this rescan
+            if (tids)
+            {
+                samplers.addThreads(*tids);
+            }
             next_rescan = std::chrono::steady_clock::now() + kRescanInterval;
         }
 
