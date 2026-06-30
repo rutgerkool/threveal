@@ -23,6 +23,7 @@
 #include <set>
 #include <span>
 #include <stop_token>
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <system_error>
 #include <utility>
@@ -36,6 +37,40 @@ namespace
 
 constexpr auto kPollInterval = std::chrono::milliseconds(10);
 constexpr auto kRescanInterval = std::chrono::milliseconds(10);
+
+/**
+ *  Raises the open-file limit to its maximum for as long as it exists.
+ */
+class RaisedOpenFileLimit
+{
+  public:
+    RaisedOpenFileLimit() noexcept
+    {
+        if (getrlimit(RLIMIT_NOFILE, &original_) == 0 && original_.rlim_cur < original_.rlim_max)
+        {
+            rlimit raised = original_;
+            raised.rlim_cur = original_.rlim_max;
+            raised_ = setrlimit(RLIMIT_NOFILE, &raised) == 0;
+        }
+    }
+
+    RaisedOpenFileLimit(const RaisedOpenFileLimit&) = delete;
+    RaisedOpenFileLimit(RaisedOpenFileLimit&&) = delete;
+    auto operator=(const RaisedOpenFileLimit&) -> RaisedOpenFileLimit& = delete;
+    auto operator=(RaisedOpenFileLimit&&) -> RaisedOpenFileLimit& = delete;
+
+    ~RaisedOpenFileLimit()
+    {
+        if (raised_)
+        {
+            setrlimit(RLIMIT_NOFILE, &original_);
+        }
+    }
+
+  private:
+    rlimit original_{};
+    bool raised_ = false;
+};
 
 /**
  *  Collects PMU samples that arrive from many sampler threads at once.
@@ -213,6 +248,8 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
     {
         return std::unexpected(RecorderError::kTopologyUnavailable);
     }
+
+    RaisedOpenFileLimit open_file_limit;
 
     std::vector<core::MigrationEvent> migrations;
     auto tracker = startTracker(options.pid, migrations);
