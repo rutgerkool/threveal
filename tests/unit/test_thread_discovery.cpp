@@ -11,7 +11,10 @@
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/types.h>
+#include <system_error>
 #include <thread>
 #include <unistd.h>
 
@@ -52,8 +55,31 @@ TEST_CASE("listThreads includes every thread of the process", "[collection][thre
     REQUIRE(std::ranges::is_sorted(*tids));
 }
 
-TEST_CASE("listThreads returns nullopt for a process that does not exist",
+TEST_CASE("listThreads reports a process that does not exist", "[collection][thread_discovery]")
+{
+    auto tids = listThreads(999'999'999);
+
+    REQUIRE_FALSE(tids.has_value());
+    REQUIRE(tids.error() == std::errc::no_such_file_or_directory);
+}
+
+TEST_CASE("listThreads reports a different error when out of file descriptors",
           "[collection][thread_discovery]")
 {
-    REQUIRE_FALSE(listThreads(999'999'999).has_value());
+    // Every descriptor below the lowest free one is in use, so this limit blocks new ones
+    int lowest_free = open("/dev/null", O_RDONLY);
+    REQUIRE(lowest_free >= 0);
+    close(lowest_free);
+
+    rlimit original{};
+    REQUIRE(getrlimit(RLIMIT_NOFILE, &original) == 0);
+    rlimit exhausted = original;
+    exhausted.rlim_cur = static_cast<rlim_t>(lowest_free);
+    REQUIRE(setrlimit(RLIMIT_NOFILE, &exhausted) == 0);
+
+    auto tids = listThreads(getpid());
+    setrlimit(RLIMIT_NOFILE, &original);
+
+    REQUIRE_FALSE(tids.has_value());
+    REQUIRE(tids.error() != std::errc::no_such_file_or_directory);
 }
