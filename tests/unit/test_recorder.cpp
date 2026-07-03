@@ -12,12 +12,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <stop_token>
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 #include "pmu_test_support.hpp"
 
@@ -35,6 +38,57 @@ namespace
 auto canRecord() -> bool
 {
     return geteuid() == 0 && TopologyMap::loadFromSysfs().has_value();
+}
+
+/**
+ *  Keeps the calling thread busy for the given time.
+ */
+void spin(std::chrono::milliseconds duration)
+{
+    auto end = std::chrono::steady_clock::now() + duration;
+    volatile std::uint64_t iterations = 0;
+    while (std::chrono::steady_clock::now() < end)
+    {
+        iterations = iterations + 1;
+    }
+}
+
+/**
+ *  Runs a workload in a child process and records that process until it exits.
+ */
+template <typename Workload>
+auto recordChild(Workload workload)
+{
+    pid_t child = fork();
+    if (child == 0)
+    {
+        workload();
+        _exit(0);
+    }
+
+    std::jthread reaper(
+        [child]
+        {
+            int status = 0;
+            waitpid(child, &status, 0);
+        });
+
+    std::stop_source stop;
+    return recordProcess({.pid = child, .duration = std::chrono::seconds(10)}, stop.get_token());
+}
+
+/**
+ *  Sums the instructions of each sampled thread.
+ */
+auto instructionsPerThread(const threveal::storage::Recording& recording)
+    -> std::map<std::uint32_t, std::uint64_t>
+{
+    std::map<std::uint32_t, std::uint64_t> instructions;
+    for (const auto& sample : recording.events.allPmuSamples())
+    {
+        instructions[sample.tid] += sample.instructions;
+    }
+    return instructions;
 }
 
 }  // namespace
@@ -157,4 +211,90 @@ TEST_CASE("recordProcess stops when the recorded process exits", "[recorder]")
 
     REQUIRE(recording.has_value());
     REQUIRE(std::chrono::steady_clock::now() - started < std::chrono::seconds(5));
+}
+
+TEST_CASE("recordProcess samples a busy thread of the recorded process", "[recorder]")
+{
+    if (!canRecord())
+    {
+        SKIP("Recording requires root and a hybrid CPU");
+    }
+
+    auto recording = recordChild(
+        []
+        {
+            spin(std::chrono::milliseconds(500));
+        });
+
+    REQUIRE(recording.has_value());
+    auto instructions = instructionsPerThread(*recording);
+    REQUIRE(instructions.size() == 1);
+    REQUIRE(instructions.begin()->second > 1'000'000);
+}
+
+TEST_CASE("recordProcess samples a thread started during the recording", "[recorder]")
+{
+    if (!canRecord())
+    {
+        SKIP("Recording requires root and a hybrid CPU");
+    }
+
+    auto recording = recordChild(
+        []
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            std::jthread late(
+                []
+                {
+                    spin(std::chrono::milliseconds(300));
+                });
+        });
+
+    REQUIRE(recording.has_value());
+    auto instructions = instructionsPerThread(*recording);
+    REQUIRE(instructions.size() == 2);
+    REQUIRE(std::ranges::any_of(instructions,
+                                [](const auto& thread)
+                                {
+                                    return thread.second > 1'000'000;
+                                }));
+}
+
+TEST_CASE("recordProcess samples more threads than the default open-file limit allows",
+          "[recorder]")
+{
+    if (!canRecord())
+    {
+        SKIP("Recording requires root and a hybrid CPU");
+    }
+
+    constexpr int kThreads = 150;
+
+    rlimit original{};
+    REQUIRE(getrlimit(RLIMIT_NOFILE, &original) == 0);
+    rlimit common_default = original;
+    common_default.rlim_cur = 1024;
+    REQUIRE(setrlimit(RLIMIT_NOFILE, &common_default) == 0);
+
+    auto recording = recordChild(
+        []
+        {
+            std::vector<std::jthread> threads;
+            for (int i = 0; i < kThreads; ++i)
+            {
+                threads.emplace_back(
+                    []
+                    {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                    });
+            }
+        });
+
+    rlimit after{};
+    getrlimit(RLIMIT_NOFILE, &after);
+    setrlimit(RLIMIT_NOFILE, &original);
+
+    REQUIRE(recording.has_value());
+    REQUIRE(instructionsPerThread(*recording).size() == kThreads + 1);
+    REQUIRE(after.rlim_cur == 1024);
 }
