@@ -1,0 +1,209 @@
+/**
+ *  @file       main.cpp
+ *  @author     Rutger Kool <rutgerkool@gmail.com>
+ *
+ *  Entry point of Threveal.
+ */
+
+#include "threveal/recorder/recorder.hpp"
+#include "threveal/storage/recording.hpp"
+
+#include <CLI/CLI.hpp>
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <ctime>
+#include <exception>
+#include <fmt/format.h>
+#include <pthread.h>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <sys/types.h>
+#include <thread>
+
+namespace
+{
+
+using threveal::recorder::RecorderError;
+using threveal::storage::RecordingError;
+
+constexpr int kExitSuccess = 0;
+constexpr int kExitFailure = 1;
+
+/**
+ *  Arguments of the record command.
+ */
+struct RecordArgs
+{
+    pid_t pid = 0;
+    double duration_s = 10.0;
+    std::string output = "threveal-recording.json";
+};
+
+/**
+ *  Requests a stop when SIGINT or SIGTERM arrives, for as long as it exists
+ */
+class InterruptWatcher
+{
+  public:
+    InterruptWatcher()
+    {
+        sigemptyset(&signals_);
+        sigaddset(&signals_, SIGINT);
+        sigaddset(&signals_, SIGTERM);
+        pthread_sigmask(SIG_BLOCK, &signals_, nullptr);
+
+        watcher_ = std::jthread(
+            [this](const std::stop_token& own_stop)
+            {
+                watch(own_stop);
+            });
+    }
+
+    InterruptWatcher(const InterruptWatcher&) = delete;
+    InterruptWatcher(InterruptWatcher&&) = delete;
+    auto operator=(const InterruptWatcher&) -> InterruptWatcher& = delete;
+    auto operator=(InterruptWatcher&&) -> InterruptWatcher& = delete;
+    ~InterruptWatcher() = default;
+
+    [[nodiscard]] auto token() const -> std::stop_token
+    {
+        return interrupt_.get_token();
+    }
+
+  private:
+    void watch(const std::stop_token& own_stop)
+    {
+        constexpr timespec kCheckInterval{.tv_sec = 0, .tv_nsec = 100'000'000};
+        while (!own_stop.stop_requested())
+        {
+            if (sigtimedwait(&signals_, nullptr, &kCheckInterval) > 0)
+            {
+                interrupt_.request_stop();
+                return;
+            }
+        }
+    }
+
+    sigset_t signals_{};
+    std::stop_source interrupt_;
+    std::jthread watcher_;
+};
+
+/**
+ *  Accepts only numbers greater than zero.
+ */
+const CLI::Validator kPositive(
+    [](const std::string& value) -> std::string
+    {
+        double number = 0.0;
+        if (!CLI::detail::lexical_cast(value, number) || !(number > 0.0))
+        {
+            return "must be greater than 0";
+        }
+        return {};
+    },
+    "POSITIVE");
+
+auto describe(RecorderError error) -> std::string_view
+{
+    switch (error)
+    {
+        case RecorderError::kProcessNotFound:
+            return "the process does not exist";
+        case RecorderError::kTopologyUnavailable:
+            return "no hybrid CPU topology found (P-cores and E-cores)";
+        case RecorderError::kTrackerUnavailable:
+            return "could not load the eBPF migration tracker (run as root)";
+    }
+    return "unknown error";
+}
+
+auto describe(RecordingError error) -> std::string_view
+{
+    switch (error)
+    {
+        case RecordingError::kMalformed:
+            return "the file is not a valid recording";
+        case RecordingError::kUnsupportedVersion:
+            return "the recording was made by an incompatible version";
+        case RecordingError::kCannotRead:
+            return "the file could not be read";
+        case RecordingError::kCannotWrite:
+            return "the file could not be written";
+    }
+    return "unknown error";
+}
+
+auto runRecord(const RecordArgs& args) -> int
+{
+    InterruptWatcher interrupts;
+
+    fmt::print("Recording process {} for up to {} s, press Ctrl-C to stop early\n", args.pid,
+               args.duration_s);
+    std::fflush(stdout);
+
+    auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::duration<double>(args.duration_s));
+    auto recording = threveal::recorder::recordProcess({.pid = args.pid, .duration = duration},
+                                                       interrupts.token());
+    if (!recording)
+    {
+        fmt::print(stderr, "threveal: cannot record: {}\n", describe(recording.error()));
+        return kExitFailure;
+    }
+
+    auto saved = threveal::storage::saveRecording(*recording, args.output);
+    if (!saved)
+    {
+        fmt::print(stderr, "threveal: cannot save {}: {}\n", args.output, describe(saved.error()));
+        return kExitFailure;
+    }
+
+    fmt::print("Recorded {} migrations and {} samples over {:.2f} s to {}\n",
+               recording->events.migrationCount(), recording->events.pmuSampleCount(),
+               static_cast<double>(recording->duration_ns) / 1e9, args.output);
+    return kExitSuccess;
+}
+
+auto run(int argc, char** argv) -> int
+{
+    CLI::App app{"Threveal: hybrid core migration profiler"};
+    app.require_subcommand(1);
+
+    RecordArgs record_args;
+    auto* record =
+        app.add_subcommand("record", "Record a running process's migrations and performance");
+    record->add_option("-p,--pid", record_args.pid, "Process to record")
+        ->required()
+        ->check(kPositive);
+    record->add_option("-d,--duration", record_args.duration_s, "Seconds to record at most")
+        ->check(kPositive)
+        ->capture_default_str();
+    record->add_option("-o,--output", record_args.output, "Recording file to write")
+        ->capture_default_str();
+
+    CLI11_PARSE(app, argc, argv);
+
+    if (*record)
+    {
+        return runRecord(record_args);
+    }
+    return kExitSuccess;
+}
+
+}  // namespace
+
+auto main(int argc, char** argv) -> int
+{
+    try
+    {
+        return run(argc, argv);
+    }
+    catch (const std::exception& error)
+    {
+        fmt::print(stderr, "threveal: {}\n", error.what());
+        return kExitFailure;
+    }
+}

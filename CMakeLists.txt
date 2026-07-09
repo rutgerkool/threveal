@@ -96,6 +96,7 @@ endif()
 # Find dependencies
 find_package(fmt CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(CLI11 CONFIG REQUIRED)
 
 # Include directories
 include_directories(${CMAKE_SOURCE_DIR}/include)
@@ -141,6 +142,10 @@ if(THREVEAL_ENABLE_BPF)
 
   # Ensure BPF skeleton is generated before compiling
   add_dependencies(threveal_bpf migration_tracker_skel)
+
+  # Command-line tool
+  add_executable(threveal src/main.cpp)
+  target_link_libraries(threveal PRIVATE threveal_bpf CLI11::CLI11)
 endif()
 
 # Testing
