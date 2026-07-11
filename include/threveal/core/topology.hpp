@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <expected>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -120,6 +121,15 @@ class TopologyMap
  */
 [[nodiscard]] auto parseCpuList(std::string_view content)
     -> std::expected<std::vector<CpuId>, TopologyError>;
+
+/**
+ *  Formats CPU IDs as a CPU list string in sysfs format, like "0-11,14"
+ *
+ *  @param      cpus  The CPU IDs to format, in any order and possibly repeated
+ *  @return     The CPU list with runs of consecutive IDs written as ranges, or an
+ *              empty string if there are no CPUs
+ */
+[[nodiscard]] auto formatCpuList(std::span<const CpuId> cpus) -> std::string;
 
 /**
  *  Parses a core_type sysfs string to determine the core type.

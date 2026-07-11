@@ -474,6 +474,38 @@ auto parseCpuList(std::string_view content) -> std::expected<std::vector<CpuId>,
     return result;
 }
 
+auto formatCpuList(std::span<const CpuId> cpus) -> std::string
+{
+    std::vector<CpuId> sorted(cpus.begin(), cpus.end());
+    std::ranges::sort(sorted);
+    auto duplicates = std::ranges::unique(sorted);
+    sorted.erase(duplicates.begin(), duplicates.end());
+
+    std::string result;
+    for (std::size_t first = 0; first < sorted.size();)
+    {
+        auto last = first;
+        while (last + 1 < sorted.size() && sorted[last + 1] == sorted[last] + 1)
+        {
+            ++last;
+        }
+
+        if (!result.empty())
+        {
+            result += ',';
+        }
+        result += std::to_string(sorted[first]);
+        if (last > first)
+        {
+            result += '-';
+            result += std::to_string(sorted[last]);
+        }
+
+        first = last + 1;
+    }
+    return result;
+}
+
 auto parseCoreType(std::string_view content) -> std::expected<CoreType, TopologyError>
 {
     auto trimmed = trim(content);
