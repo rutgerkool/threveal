@@ -10,10 +10,12 @@
 #include "threveal/core/types.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <string>
 #include <vector>
 
 using threveal::core::CoreType;
 using threveal::core::CpuId;
+using threveal::core::formatCpuList;
 using threveal::core::parseCoreType;
 using threveal::core::parseCpuList;
 using threveal::core::TopologyError;
@@ -219,6 +221,54 @@ TEST_CASE("parseCpuList rejects invalid input", "[topology][parseCpuList]")
         auto result = parseCpuList("0,1,");
         REQUIRE_FALSE(result.has_value());
         REQUIRE(result.error() == TopologyError::kParseError);
+    }
+}
+
+TEST_CASE("formatCpuList writes single CPUs and ranges", "[topology][formatCpuList]")
+{
+    SECTION("no CPUs")
+    {
+        REQUIRE(formatCpuList({}).empty());
+    }
+
+    SECTION("single CPU")
+    {
+        std::vector<CpuId> cpus = {5};
+        REQUIRE(formatCpuList(cpus) == "5");
+    }
+
+    SECTION("two consecutive CPUs as a range")
+    {
+        std::vector<CpuId> cpus = {0, 1};
+        REQUIRE(formatCpuList(cpus) == "0-1");
+    }
+
+    SECTION("separate CPUs")
+    {
+        std::vector<CpuId> cpus = {1, 3, 5};
+        REQUIRE(formatCpuList(cpus) == "1,3,5");
+    }
+
+    SECTION("ranges and single CPUs mixed")
+    {
+        std::vector<CpuId> cpus = {0, 1, 2, 12, 13, 19};
+        REQUIRE(formatCpuList(cpus) == "0-2,12-13,19");
+    }
+}
+
+TEST_CASE("formatCpuList ignores order and duplicates", "[topology][formatCpuList]")
+{
+    std::vector<CpuId> cpus = {14, 3, 0, 2, 1, 3, 0};
+    REQUIRE(formatCpuList(cpus) == "0-3,14");
+}
+
+TEST_CASE("formatCpuList round-trips through parseCpuList", "[topology][formatCpuList]")
+{
+    for (const std::string list : {"0", "0-11", "12-19", "0-3,14", "1,3,5", "0-2,12-13,19"})
+    {
+        auto cpus = parseCpuList(list);
+        REQUIRE(cpus.has_value());
+        REQUIRE(formatCpuList(*cpus) == list);
     }
 }
 
