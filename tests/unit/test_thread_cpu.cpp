@@ -7,15 +7,20 @@
 
 #include "threveal/collection/thread_cpu.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
+#include <sched.h>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <unistd.h>
+#include <vector>
 
 #include "pmu_test_support.hpp"
 
 using threveal::collection::parseLastCpu;
+using threveal::collection::readAllowedCpus;
 using threveal::collection::readLastCpu;
 using threveal::test::ScopedCpuPin;
 
@@ -88,4 +93,41 @@ TEST_CASE("readLastCpu returns nullopt for a thread that does not exist",
           "[collection][thread_cpu]")
 {
     REQUIRE_FALSE(readLastCpu(999'999'999).has_value());
+}
+
+TEST_CASE("readAllowedCpus matches the calling thread's affinity", "[collection][thread_cpu]")
+{
+    cpu_set_t expected;
+    CPU_ZERO(&expected);
+    REQUIRE(sched_getaffinity(0, sizeof(expected), &expected) == 0);
+
+    auto cpus = readAllowedCpus(gettid());
+
+    REQUIRE(cpus.has_value());
+    REQUIRE(cpus->size() == static_cast<std::size_t>(CPU_COUNT(&expected)));
+    REQUIRE(std::ranges::is_sorted(*cpus));
+    REQUIRE(std::ranges::all_of(*cpus,
+                                [&expected](auto cpu)
+                                {
+                                    return CPU_ISSET(cpu, &expected);
+                                }));
+}
+
+TEST_CASE("readAllowedCpus reports a thread pinned to one CPU", "[collection][thread_cpu]")
+{
+    ScopedCpuPin pin(0);
+    REQUIRE(pin.pinned());
+
+    auto cpus = readAllowedCpus(gettid());
+
+    REQUIRE(cpus.has_value());
+    REQUIRE(*cpus == std::vector<threveal::core::CpuId>{0});
+}
+
+TEST_CASE("readAllowedCpus reports a thread that does not exist", "[collection][thread_cpu]")
+{
+    auto cpus = readAllowedCpus(999'999'999);
+
+    REQUIRE_FALSE(cpus.has_value());
+    REQUIRE(cpus.error() == std::errc::no_such_process);
 }

@@ -9,16 +9,20 @@
 
 #include "threveal/core/types.hpp"
 
+#include <cerrno>
 #include <charconv>
 #include <cstddef>
+#include <expected>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <ranges>
+#include <sched.h>
 #include <string>
 #include <string_view>
 #include <sys/types.h>
 #include <system_error>
+#include <vector>
 
 namespace threveal::collection
 {
@@ -73,6 +77,28 @@ auto readLastCpu(pid_t tid) -> std::optional<core::CpuId>
     }
 
     return parseLastCpu(line);
+}
+
+auto readAllowedCpus(pid_t tid) -> std::expected<std::vector<core::CpuId>, std::error_code>
+{
+    cpu_set_t allowed;
+    CPU_ZERO(&allowed);
+    if (sched_getaffinity(tid, sizeof(allowed), &allowed) != 0)
+    {
+        return std::unexpected(std::error_code(errno, std::system_category()));
+    }
+
+    constexpr std::size_t kMaxCpus = CPU_SETSIZE;
+
+    std::vector<core::CpuId> cpus;
+    for (std::size_t cpu = 0; cpu < kMaxCpus; ++cpu)
+    {
+        if (CPU_ISSET(cpu, &allowed))
+        {
+            cpus.push_back(static_cast<core::CpuId>(cpu));
+        }
+    }
+    return cpus;
 }
 
 }  // namespace threveal::collection
