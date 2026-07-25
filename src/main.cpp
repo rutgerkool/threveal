@@ -5,10 +5,14 @@
  *  Entry point of Threveal.
  */
 
+#include "threveal/collection/thread_cpu.hpp"
+#include "threveal/core/topology.hpp"
+#include "threveal/core/types.hpp"
 #include "threveal/recorder/recorder.hpp"
 #include "threveal/storage/recording.hpp"
 
 #include <CLI/CLI.hpp>
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -16,11 +20,13 @@
 #include <exception>
 #include <fmt/format.h>
 #include <pthread.h>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
 #include <sys/types.h>
 #include <thread>
+#include <vector>
 
 namespace
 {
@@ -136,6 +142,45 @@ auto describe(RecordingError error) -> std::string_view
     return "unknown error";
 }
 
+/**
+ *  Warns when a process may only run on one core type, so it cannot migrate between them.
+ */
+void warnIfSingleCoreType(pid_t pid)
+{
+    auto topology = threveal::core::TopologyMap::loadFromSysfs();
+    auto allowed = threveal::collection::readAllowedCpus(pid);
+    if (!topology || !allowed)
+    {
+        return;
+    }
+
+    auto includes_any = [&allowed](std::span<const threveal::core::CpuId> cores)
+    {
+        return std::ranges::any_of(cores,
+                                   [&allowed](auto cpu)
+                                   {
+                                       return std::ranges::contains(*allowed, cpu);
+                                   });
+    };
+    bool p_cores = includes_any(topology->getPCores());
+    bool e_cores = includes_any(topology->getECores());
+    if (p_cores && e_cores)
+    {
+        return;
+    }
+
+    std::vector<threveal::core::CpuId> all_cpus(topology->getPCores().begin(),
+                                                topology->getPCores().end());
+    all_cpus.insert(all_cpus.end(), topology->getECores().begin(), topology->getECores().end());
+
+    fmt::print(stderr,
+               "threveal: warning: process {} may only run on CPUs {} ({} only), so it cannot "
+               "migrate between P-cores and E-cores\n"
+               "threveal: allow all CPUs with: taskset -apc {} {}\n",
+               pid, threveal::core::formatCpuList(*allowed), p_cores ? "P-cores" : "E-cores",
+               threveal::core::formatCpuList(all_cpus), pid);
+}
+
 auto runRecord(const RecordArgs& args) -> int
 {
     InterruptWatcher interrupts;
@@ -143,6 +188,7 @@ auto runRecord(const RecordArgs& args) -> int
     fmt::print("Recording process {} for up to {} s, press Ctrl-C to stop early\n", args.pid,
                args.duration_s);
     std::fflush(stdout);
+    warnIfSingleCoreType(args.pid);
 
     auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(args.duration_s));
