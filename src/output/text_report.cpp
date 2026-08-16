@@ -11,6 +11,7 @@
 #include "threveal/analysis/recommendation.hpp"
 #include "threveal/core/events.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <fmt/format.h>
@@ -64,6 +65,19 @@ auto averageOrDash(double average, std::uint32_t count) -> std::string
 }
 
 /**
+ *  Counts the columns UTF-8 text takes up, so that an arrow counts as one.
+ */
+auto columns(std::string_view text) -> std::size_t
+{
+    return static_cast<std::size_t>(
+        std::ranges::count_if(text,
+                              [](char byte)
+                              {
+                                  return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U;
+                              }));
+}
+
+/**
  *  Appends text word-wrapped to the line width, every line starting with the indent.
  */
 void appendWrapped(std::string& out, std::string_view text, std::string_view indent)
@@ -80,7 +94,8 @@ void appendWrapped(std::string& out, std::string_view text, std::string_view ind
             continue;
         }
 
-        if (column > 0 && column + 1 + word.size() > kLineWidth)
+        auto width = columns(word);
+        if (column > 0 && column + 1 + width > kLineWidth)
         {
             out += '\n';
             column = 0;
@@ -88,7 +103,7 @@ void appendWrapped(std::string& out, std::string_view text, std::string_view ind
         if (column == 0)
         {
             out += indent;
-            column = indent.size();
+            column = columns(indent);
         }
         else
         {
@@ -96,7 +111,7 @@ void appendWrapped(std::string& out, std::string_view text, std::string_view ind
             ++column;
         }
         out += word;
-        column += word.size();
+        column += width;
     }
     out += '\n';
 }
