@@ -1,0 +1,41 @@
+/**
+ *  @file       text_report.hpp
+ *  @author     Rutger Kool <rutgerkool@gmail.com>
+ *
+ *  Plain-text report of an analysis, for reading in a terminal.
+ */
+
+#ifndef THREVEAL_OUTPUT_TEXT_REPORT_HPP_
+#define THREVEAL_OUTPUT_TEXT_REPORT_HPP_
+
+#include "threveal/analysis/migration_analyzer.hpp"
+#include "threveal/analysis/recommendation.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+
+namespace threveal::output
+{
+
+/**
+ *  Most threads listed in a report's thread table; the rest are summarized in one line.
+ */
+inline constexpr std::size_t kMaxReportedThreads = 20;
+
+/**
+ *  Formats an analysis as a plain-text report.
+ *
+ *  @param      result           The analysis of a recording.
+ *  @param      recommendations  The recommendations for the analyzed threads.
+ *  @param      duration_ns      How long the recording lasted.
+ *  @return     The report, ending in a newline.
+ */
+[[nodiscard]] auto formatTextReport(const analysis::AnalysisResult& result,
+                                    std::span<const analysis::ThreadRecommendation> recommendations,
+                                    std::uint64_t duration_ns) -> std::string;
+
+}  // namespace threveal::output
+
+#endif  // THREVEAL_OUTPUT_TEXT_REPORT_HPP_

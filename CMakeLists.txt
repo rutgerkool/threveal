@@ -111,6 +111,7 @@ add_library(threveal_core STATIC
   src/analysis/recommendation.cpp
   src/analysis/time_windows.cpp
   src/storage/recording.cpp
+  src/output/text_report.cpp
   src/collection/perf_event.cpp
   src/collection/thread_cpu.cpp
   src/collection/thread_discovery.cpp
