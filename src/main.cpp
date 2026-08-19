@@ -5,9 +5,12 @@
  *  Entry point of Threveal.
  */
 
+#include "threveal/analysis/migration_analyzer.hpp"
+#include "threveal/analysis/recommendation.hpp"
 #include "threveal/collection/thread_cpu.hpp"
 #include "threveal/core/topology.hpp"
 #include "threveal/core/types.hpp"
+#include "threveal/output/text_report.hpp"
 #include "threveal/recorder/recorder.hpp"
 #include "threveal/storage/recording.hpp"
 
@@ -213,6 +216,25 @@ auto runRecord(const RecordArgs& args) -> int
     return kExitSuccess;
 }
 
+auto runAnalyze(const std::string& path) -> int
+{
+    auto recording = threveal::storage::loadRecording(path);
+    if (!recording)
+    {
+        fmt::print(stderr, "threveal: cannot load {}: {}\n", path, describe(recording.error()));
+        return kExitFailure;
+    }
+
+    threveal::analysis::MigrationAnalyzer analyzer(recording->events, recording->topology);
+    auto result = analyzer.analyze();
+    threveal::analysis::RecommendationEngine engine(recording->duration_ns);
+    auto recommendations = engine.analyze(result.thread_stats);
+
+    fmt::print("{}",
+               threveal::output::formatTextReport(result, recommendations, recording->duration_ns));
+    return kExitSuccess;
+}
+
 auto run(int argc, char** argv) -> int
 {
     CLI::App app{"Threveal: hybrid core migration profiler"};
@@ -230,11 +252,20 @@ auto run(int argc, char** argv) -> int
     record->add_option("-o,--output", record_args.output, "Recording file to write")
         ->capture_default_str();
 
+    std::string analyze_path;
+    auto* analyze =
+        app.add_subcommand("analyze", "Report the migrations and their impact in a recording");
+    analyze->add_option("recording", analyze_path, "Recording file to analyze")->required();
+
     CLI11_PARSE(app, argc, argv);
 
     if (*record)
     {
         return runRecord(record_args);
+    }
+    if (*analyze)
+    {
+        return runAnalyze(analyze_path);
     }
     return kExitSuccess;
 }
