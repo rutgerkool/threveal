@@ -196,11 +196,11 @@ auto RecommendationEngine::pinToECoresRule(const ThreadStatistics& stats) const
     };
 }
 
-auto RecommendationEngine::inconclusiveRule(const ThreadStatistics& stats)
+auto RecommendationEngine::inconclusiveRule(const ThreadStatistics& stats) const
     -> std::optional<RuleOutcome>
 {
     std::uint32_t cross_type = stats.p_to_e_migrations + stats.e_to_p_migrations;
-    if (cross_type == 0)
+    if (cross_type < min_migrations_)
     {
         return std::nullopt;
     }
@@ -216,6 +216,18 @@ auto RecommendationEngine::inconclusiveRule(const ThreadStatistics& stats)
 
 auto RecommendationEngine::noActionOutcome(const ThreadStatistics& stats) -> RuleOutcome
 {
+    std::uint32_t cross_type = stats.p_to_e_migrations + stats.e_to_p_migrations;
+    if (cross_type > 0)
+    {
+        return RuleOutcome{
+            .recommendation = AffinityRecommendation::kNone,
+            .explanation =
+                fmt::format("Thread has only {} cross-type migration(s) (P→E: {}, "
+                            "E→P: {}), too few to judge their effect.",
+                            cross_type, stats.p_to_e_migrations, stats.e_to_p_migrations),
+        };
+    }
+
     return RuleOutcome{
         .recommendation = AffinityRecommendation::kNone,
         .explanation = fmt::format("Thread has {} migration(s) with no cross-type activity and "

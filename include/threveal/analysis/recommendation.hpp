@@ -261,7 +261,7 @@ class RecommendationEngine
      *  @param      stats  Statistics for the thread.
      *  @return     The outcome if the rule matches, otherwise std::nullopt.
      */
-    [[nodiscard]] static auto inconclusiveRule(const ThreadStatistics& stats)
+    [[nodiscard]] auto inconclusiveRule(const ThreadStatistics& stats) const
         -> std::optional<RuleOutcome>;
 
     /**

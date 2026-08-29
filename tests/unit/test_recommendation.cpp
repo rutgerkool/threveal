@@ -218,11 +218,32 @@ TEST_CASE("RecommendationEngine recommends kInvestigateFurther for ambiguous cro
 {
     RecommendationEngine engine(kOneSecondNs);
 
-    auto stats = makeStats(42, 10, 1, 1, 8, 0, -0.05, 0.05);
+    auto stats = makeStats(42, 10, 3, 3, 4, 0, -0.05, 0.05);
     auto results = engine.analyze({stats});
 
     REQUIRE(results[0].recommendation == AffinityRecommendation::kInvestigateFurther);
     REQUIRE_FALSE(results[0].explanation.empty());
+}
+
+TEST_CASE("RecommendationEngine does not judge too few cross-type migrations",
+          "[analysis][RecommendationEngine]")
+{
+    RecommendationEngine engine(kOneSecondNs);
+
+    SECTION("one migration each way")
+    {
+        auto results = engine.analyze({makeStats(42, 10, 1, 1, 8, 0, -0.05, 0.05)});
+
+        REQUIRE(results[0].recommendation == AffinityRecommendation::kNone);
+        REQUIRE(results[0].explanation.find("too few") != std::string::npos);
+    }
+
+    SECTION("one fewer than the minimum")
+    {
+        auto results = engine.analyze({makeStats(42, 10, 2, 2, 6, 0, -0.05, 0.05)});
+
+        REQUIRE(results[0].recommendation == AffinityRecommendation::kNone);
+    }
 }
 
 TEST_CASE("RecommendationEngine returns kNone for clean P-only profile",
@@ -355,7 +376,7 @@ TEST_CASE("RecommendationEngine counts E to P migrations as cross-type activity"
 {
     RecommendationEngine engine(kOneSecondNs);
 
-    auto stats = makeStats(42, 10, 0, 1, 9, 0);
+    auto stats = makeStats(42, 10, 0, 5, 5, 0);
     auto results = engine.analyze({stats});
 
     REQUIRE(results[0].recommendation == AffinityRecommendation::kInvestigateFurther);
