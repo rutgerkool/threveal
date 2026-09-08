@@ -86,40 +86,42 @@ auto samplesOf(const SamplesByThread& by_thread, std::uint32_t tid)
 }
 
 /**
- *  Returns the last sample at or before a point in time.
+ *  The counters measured on one side of a migration.
  */
-auto lastSampleAtOrBefore(std::span<const core::PmuSample> samples, std::uint64_t time_ns)
-    -> std::optional<core::PmuSample>
+struct MeasuredSide
 {
-    auto after = std::ranges::upper_bound(samples, time_ns, {}, &core::PmuSample::timestamp_ns);
-    if (after == samples.begin())
-    {
-        return std::nullopt;
-    }
-    return *std::prev(after);
-}
-
-/**
- *  The first complete sampling interval after a point in time.
- */
-struct FollowingInterval
-{
-    std::uint64_t start_ns;
-    core::PmuSample sample;
+    std::uint64_t edge_ns;
+    core::PmuSample totals;
 };
 
 /**
- *  Returns the first sampling interval that starts at or after a point in time.
+ *  Measures the last interval that ends at or before a migration.
  */
-auto firstIntervalAfter(std::span<const core::PmuSample> samples, std::uint64_t time_ns)
-    -> std::optional<FollowingInterval>
+auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_ns)
+    -> std::optional<MeasuredSide>
+{
+    auto end = std::ranges::upper_bound(samples, time_ns, {}, &core::PmuSample::timestamp_ns);
+    if (end == samples.begin())
+    {
+        return std::nullopt;
+    }
+
+    auto last = std::prev(end);
+    return MeasuredSide{.edge_ns = last->timestamp_ns, .totals = *last};
+}
+
+/**
+ *  Measures the first complete interval after a migration, skipping the one that contains it.
+ */
+auto measureAfter(std::span<const core::PmuSample> samples, std::uint64_t time_ns)
+    -> std::optional<MeasuredSide>
 {
     auto boundary = std::ranges::lower_bound(samples, time_ns, {}, &core::PmuSample::timestamp_ns);
     if (boundary == samples.end() || std::next(boundary) == samples.end())
     {
         return std::nullopt;
     }
-    return FollowingInterval{.start_ns = boundary->timestamp_ns, .sample = *std::next(boundary)};
+    return MeasuredSide{.edge_ns = boundary->timestamp_ns, .totals = *std::next(boundary)};
 }
 
 /**
@@ -431,18 +433,18 @@ auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
     auto type = core::classifyMigration(migration, *topology_);
 
     // The interval containing the migration mixes both cores, so it is skipped
-    auto sample_before = lastSampleAtOrBefore(thread_samples, migration.timestamp_ns);
-    auto interval_after = firstIntervalAfter(thread_samples, migration.timestamp_ns);
+    auto before = measureBefore(thread_samples, migration.timestamp_ns);
+    auto after = measureAfter(thread_samples, migration.timestamp_ns);
 
     // If either interval is missing, return a zero-confidence impact
-    if (!sample_before || !interval_after)
+    if (!before || !after)
     {
         return makeUncorrelatedImpact(migration, type);
     }
 
     // Compute time gaps between the measured intervals and the migration
-    auto gap_before_ns = migration.timestamp_ns - sample_before->timestamp_ns;
-    auto gap_after_ns = interval_after->start_ns - migration.timestamp_ns;
+    auto gap_before_ns = migration.timestamp_ns - before->edge_ns;
+    auto gap_after_ns = after->edge_ns - migration.timestamp_ns;
 
     // Reject samples that are too far from the migration event
     if (gap_before_ns > max_sample_gap_ns_ || gap_after_ns > max_sample_gap_ns_)
@@ -451,10 +453,9 @@ auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
     }
 
     // Compute performance deltas across the migration boundary
-    const auto& sample_after = interval_after->sample;
-    double ipc_delta = sample_after.ipc() - sample_before->ipc();
-    double cache_miss_delta = sample_after.llcMissRate() - sample_before->llcMissRate();
-    double branch_miss_delta = sample_after.branchMissRate() - sample_before->branchMissRate();
+    double ipc_delta = after->totals.ipc() - before->totals.ipc();
+    double cache_miss_delta = after->totals.llcMissRate() - before->totals.llcMissRate();
+    double branch_miss_delta = after->totals.branchMissRate() - before->totals.branchMissRate();
 
     double confidence = calculateConfidence(gap_before_ns, gap_after_ns);
 
