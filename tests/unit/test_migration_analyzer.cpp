@@ -642,6 +642,90 @@ TEST_CASE("MigrationAnalyzer treats a sample at the migration as the end of the 
     REQUIRE(impact.confidence == Approx(1.0));
 }
 
+TEST_CASE("MigrationAnalyzer combines the intervals on each side of a migration",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeTestTopology();
+
+    store.addPmuSample(makeHighPerfSample(1'000'000, 42, 0));
+    store.addPmuSample(makePmuSample(2'000'000, 42, 0, 1'000'000, 3'000'000, 300, 1000, 10));
+    store.addPmuSample(makeHighPerfSample(3'000'000, 42, 0));
+    store.addMigration(makeMigration(3'500'000, 42, 0, 12));
+    store.addPmuSample(makePmuSample(4'000'000, 42, 12, 10'000'000, 1'000'000, 0, 1000, 0));
+    store.addPmuSample(makeLowPerfSample(5'000'000, 42, 12));
+    store.addPmuSample(makePmuSample(6'000'000, 42, 12, 3'000'000, 1'000'000, 0, 1000, 0));
+
+    MigrationAnalyzer analyzer(store, topology);
+    auto result = analyzer.analyze();
+
+    REQUIRE(result.impacts.size() == 1);
+    const auto& impact = result.impacts[0];
+
+    REQUIRE(impact.ipc_delta == Approx(2.0 - 0.75));
+    REQUIRE(impact.cache_miss_delta == Approx(0.1 - 0.2));
+    REQUIRE(impact.branch_miss_delta == Approx((100.0 / 4'000'000) - (60.0 / 3'000'000)));
+}
+
+TEST_CASE("MigrationAnalyzer measures only while the thread stays on one CPU",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeTestTopology();
+
+    store.addPmuSample(makeHighPerfSample(1'000'000, 42, 1));
+    store.addPmuSample(makeHighPerfSample(2'000'000, 42, 1));
+    store.addPmuSample(makePmuSample(3'000'000, 42, 0, 1'000'000, 4'000'000, 0, 1000, 0));
+    store.addPmuSample(makeHighPerfSample(3'500'000, 42, 0));
+    store.addPmuSample(makeHighPerfSample(4'000'000, 42, 0));
+
+    store.addMigration(makeMigration(4'500'000, 42, 0, 12));
+    store.addPmuSample(makeHighPerfSample(5'000'000, 42, 12));
+    store.addPmuSample(makeLowPerfSample(5'500'000, 42, 12));
+    store.addPmuSample(makeLowPerfSample(6'000'000, 42, 12));
+    store.addPmuSample(makePmuSample(7'000'000, 42, 13, 1'000'000, 4'000'000, 0, 1000, 0));
+
+    MigrationAnalyzer analyzer(store, topology);
+    auto result = analyzer.analyze();
+
+    REQUIRE(result.impacts.size() == 1);
+    REQUIRE(result.impacts[0].ipc_delta == Approx(-1.0));
+}
+
+TEST_CASE("MigrationAnalyzer uses the configured measurement span", "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeTestTopology();
+
+    store.addPmuSample(makeHighPerfSample(1'000'000, 42, 0));
+    store.addPmuSample(makePmuSample(2'000'000, 42, 0, 1'000'000, 3'000'000, 0, 1000, 0));
+    store.addPmuSample(makePmuSample(3'000'000, 42, 0, 1'000'000, 1'000'000, 0, 1000, 0));
+    store.addPmuSample(makePmuSample(4'000'000, 42, 0, 2'000'000, 1'000'000, 0, 1000, 0));
+    store.addMigration(makeMigration(4'500'000, 42, 0, 12));
+    store.addPmuSample(makeHighPerfSample(5'000'000, 42, 12));
+    store.addPmuSample(makePmuSample(6'000'000, 42, 12, 1'000'000, 1'000'000, 0, 1000, 0));
+    store.addPmuSample(makePmuSample(7'000'000, 42, 12, 3'000'000, 1'000'000, 0, 1000, 0));
+    store.addPmuSample(makePmuSample(8'000'000, 42, 12, 1'000'000, 3'000'000, 0, 1000, 0));
+
+    MigrationAnalyzer analyzer(store, topology);
+
+    SECTION("two intervals on each side")
+    {
+        analyzer.setMeasurementSpan(2'000'000);
+        auto result = analyzer.analyze();
+
+        REQUIRE(result.impacts[0].ipc_delta == Approx(2.0 - 1.5));
+    }
+
+    SECTION("only the nearest interval")
+    {
+        analyzer.setMeasurementSpan(0);
+        auto result = analyzer.analyze();
+
+        REQUIRE(result.impacts[0].ipc_delta == Approx(1.0 - 2.0));
+    }
+}
+
 TEST_CASE("MigrationAnalyzer has no timelines without events", "[analysis][MigrationAnalyzer]")
 {
     EventStore store;

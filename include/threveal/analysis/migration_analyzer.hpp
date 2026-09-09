@@ -230,6 +230,11 @@ class MigrationAnalyzer
     static constexpr std::uint64_t kDefaultWindowNs = 100'000'000;
 
     /**
+     *  Time measured on each side of a migration to compare performance before and after it.
+     */
+    static constexpr std::uint64_t kDefaultMeasurementSpanNs = 10'000'000;
+
+    /**
      *  Constructs an analyzer for the given event store and topology.
      *
      *  @param      store     The event store containing migrations and PMU samples.
@@ -266,6 +271,13 @@ class MigrationAnalyzer
      *  @param      window_ns  Window length in nanoseconds.
      */
     void setWindowSize(std::uint64_t window_ns) noexcept;
+
+    /**
+     *  Sets how much time is measured on each side of a migration.
+     *
+     *  @param      span_ns  Span in nanoseconds.
+     */
+    void setMeasurementSpan(std::uint64_t span_ns) noexcept;
 
   private:
     /**
@@ -312,6 +324,7 @@ class MigrationAnalyzer
     std::uint64_t max_sample_gap_ns_{kDefaultMaxSampleGapNs};
     double min_confidence_{kDefaultMinConfidence};
     std::uint64_t window_ns_{kDefaultWindowNs};
+    std::uint64_t measurement_span_ns_{kDefaultMeasurementSpanNs};
 };
 
 }  // namespace threveal::analysis

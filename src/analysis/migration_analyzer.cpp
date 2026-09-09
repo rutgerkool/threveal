@@ -95,10 +95,27 @@ struct MeasuredSide
 };
 
 /**
- *  Measures the last interval that ends at or before a migration.
+ *  Sums the counters of consecutive samples.
  */
-auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_ns)
-    -> std::optional<MeasuredSide>
+auto sumCounters(std::span<const core::PmuSample> samples) -> core::PmuSample
+{
+    core::PmuSample totals{};
+    for (const auto& sample : samples)
+    {
+        totals.instructions += sample.instructions;
+        totals.cycles += sample.cycles;
+        totals.llc_misses += sample.llc_misses;
+        totals.llc_references += sample.llc_references;
+        totals.branch_misses += sample.branch_misses;
+    }
+    return totals;
+}
+
+/**
+ *  Measures the intervals before a migration.
+ */
+auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_ns,
+                   std::uint64_t span_ns) -> std::optional<MeasuredSide>
 {
     auto end = std::ranges::upper_bound(samples, time_ns, {}, &core::PmuSample::timestamp_ns);
     if (end == samples.begin())
@@ -107,21 +124,46 @@ auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_
     }
 
     auto last = std::prev(end);
-    return MeasuredSide{.edge_ns = last->timestamp_ns, .totals = *last};
+    auto edge_ns = last->timestamp_ns;
+    auto earliest_start_ns = (edge_ns > span_ns) ? edge_ns - span_ns : 0;
+
+    auto leaves_run = [&](const core::PmuSample& sample)
+    {
+        return sample.timestamp_ns < earliest_start_ns || sample.cpu_id != last->cpu_id;
+    };
+    auto run_start = std::find_if(std::make_reverse_iterator(last),
+                                  std::make_reverse_iterator(samples.begin()), leaves_run)
+                         .base();
+    auto first = (run_start == last) ? last : std::next(run_start);
+
+    return MeasuredSide{.edge_ns = edge_ns, .totals = sumCounters({first, end})};
 }
 
 /**
- *  Measures the first complete interval after a migration, skipping the one that contains it.
+ *  Measures the intervals after a migration.
  */
-auto measureAfter(std::span<const core::PmuSample> samples, std::uint64_t time_ns)
-    -> std::optional<MeasuredSide>
+auto measureAfter(std::span<const core::PmuSample> samples, std::uint64_t time_ns,
+                  std::uint64_t span_ns) -> std::optional<MeasuredSide>
 {
     auto boundary = std::ranges::lower_bound(samples, time_ns, {}, &core::PmuSample::timestamp_ns);
     if (boundary == samples.end() || std::next(boundary) == samples.end())
     {
         return std::nullopt;
     }
-    return MeasuredSide{.edge_ns = boundary->timestamp_ns, .totals = *std::next(boundary)};
+
+    auto first = std::next(boundary);
+    auto edge_ns = boundary->timestamp_ns;
+    auto max_span_ns = std::numeric_limits<std::uint64_t>::max() - edge_ns;
+    auto latest_end_ns = edge_ns + std::min(span_ns, max_span_ns);
+
+    auto end = std::find_if(std::next(first), samples.end(),
+                            [&](const core::PmuSample& sample)
+                            {
+                                return sample.timestamp_ns > latest_end_ns ||
+                                       sample.cpu_id != first->cpu_id;
+                            });
+
+    return MeasuredSide{.edge_ns = edge_ns, .totals = sumCounters({first, end})};
 }
 
 /**
@@ -395,6 +437,11 @@ void MigrationAnalyzer::setWindowSize(std::uint64_t window_ns) noexcept
     window_ns_ = window_ns;
 }
 
+void MigrationAnalyzer::setMeasurementSpan(std::uint64_t span_ns) noexcept
+{
+    measurement_span_ns_ = span_ns;
+}
+
 auto MigrationAnalyzer::analyze() const -> AnalysisResult
 {
     auto migrations = store_->allMigrations();
@@ -433,8 +480,8 @@ auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
     auto type = core::classifyMigration(migration, *topology_);
 
     // The interval containing the migration mixes both cores, so it is skipped
-    auto before = measureBefore(thread_samples, migration.timestamp_ns);
-    auto after = measureAfter(thread_samples, migration.timestamp_ns);
+    auto before = measureBefore(thread_samples, migration.timestamp_ns, measurement_span_ns_);
+    auto after = measureAfter(thread_samples, migration.timestamp_ns, measurement_span_ns_);
 
     // If either interval is missing, return a zero-confidence impact
     if (!before || !after)
