@@ -283,12 +283,15 @@ class MigrationAnalyzer
     /**
      *  Computes the performance impact of a single migration event.
      *
-     *  @param      migration       The migration event to analyze.
-     *  @param      thread_samples  The migrated thread's PMU samples, sorted by timestamp.
+     *  @param      migration               The migration event to analyze.
+     *  @param      thread_samples          The migrated thread's PMU samples, sorted by
+     *                                      timestamp.
+     *  @param      thread_migration_times  The times of all the thread's migrations, sorted.
      *  @return     The computed impact with confidence score.
      */
     [[nodiscard]] auto computeImpact(const core::MigrationEvent& migration,
-                                     std::span<const core::PmuSample> thread_samples) const
+                                     std::span<const core::PmuSample> thread_samples,
+                                     std::span<const std::uint64_t> thread_migration_times) const
         -> MigrationImpact;
 
     /**

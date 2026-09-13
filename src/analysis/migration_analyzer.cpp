@@ -86,6 +86,65 @@ auto samplesOf(const SamplesByThread& by_thread, std::uint32_t tid)
 }
 
 /**
+ *  Migration times grouped per thread, each thread's times in increasing order.
+ */
+using MigrationTimesByThread = std::unordered_map<std::uint32_t, std::vector<std::uint64_t>>;
+
+/**
+ *  Groups the times of time-ordered migrations by thread.
+ */
+auto groupMigrationTimesByThread(std::span<const core::MigrationEvent> migrations)
+    -> MigrationTimesByThread
+{
+    MigrationTimesByThread by_thread;
+    for (const auto& migration : migrations)
+    {
+        by_thread[migration.tid].push_back(migration.timestamp_ns);
+    }
+    return by_thread;
+}
+
+/**
+ *  Returns the migration times of one thread, or an empty span if it has none.
+ */
+auto migrationTimesOf(const MigrationTimesByThread& by_thread, std::uint32_t tid)
+    -> std::span<const std::uint64_t>
+{
+    auto it = by_thread.find(tid);
+    if (it == by_thread.end())
+    {
+        return {};
+    }
+    return it->second;
+}
+
+/**
+ *  How far the measurement on each side of a migration may reach.
+ */
+struct MeasurementLimits
+{
+    std::uint64_t span_ns;
+    std::uint64_t previous_migration_ns;
+    std::uint64_t next_migration_ns;
+};
+
+/**
+ *  Returns the limits for measuring around a migration of a thread at a point in time.
+ */
+auto measurementLimits(std::span<const std::uint64_t> migration_times, std::uint64_t time_ns,
+                       std::uint64_t span_ns) -> MeasurementLimits
+{
+    auto previous = std::ranges::lower_bound(migration_times, time_ns);
+    auto next = std::ranges::upper_bound(migration_times, time_ns);
+    return MeasurementLimits{
+        .span_ns = span_ns,
+        .previous_migration_ns = (previous == migration_times.begin()) ? 0 : *std::prev(previous),
+        .next_migration_ns =
+            (next == migration_times.end()) ? std::numeric_limits<std::uint64_t>::max() : *next,
+    };
+}
+
+/**
  *  The counters measured on one side of a migration.
  */
 struct MeasuredSide
@@ -115,7 +174,7 @@ auto sumCounters(std::span<const core::PmuSample> samples) -> core::PmuSample
  *  Measures the intervals before a migration.
  */
 auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_ns,
-                   std::uint64_t span_ns) -> std::optional<MeasuredSide>
+                   const MeasurementLimits& limits) -> std::optional<MeasuredSide>
 {
     auto end = std::ranges::upper_bound(samples, time_ns, {}, &core::PmuSample::timestamp_ns);
     if (end == samples.begin())
@@ -125,7 +184,8 @@ auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_
 
     auto last = std::prev(end);
     auto edge_ns = last->timestamp_ns;
-    auto earliest_start_ns = (edge_ns > span_ns) ? edge_ns - span_ns : 0;
+    auto span_start_ns = (edge_ns > limits.span_ns) ? edge_ns - limits.span_ns : 0;
+    auto earliest_start_ns = std::max(span_start_ns, limits.previous_migration_ns);
 
     auto leaves_run = [&](const core::PmuSample& sample)
     {
@@ -143,7 +203,7 @@ auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_
  *  Measures the intervals after a migration.
  */
 auto measureAfter(std::span<const core::PmuSample> samples, std::uint64_t time_ns,
-                  std::uint64_t span_ns) -> std::optional<MeasuredSide>
+                  const MeasurementLimits& limits) -> std::optional<MeasuredSide>
 {
     auto boundary = std::ranges::lower_bound(samples, time_ns, {}, &core::PmuSample::timestamp_ns);
     if (boundary == samples.end() || std::next(boundary) == samples.end())
@@ -154,7 +214,8 @@ auto measureAfter(std::span<const core::PmuSample> samples, std::uint64_t time_n
     auto first = std::next(boundary);
     auto edge_ns = boundary->timestamp_ns;
     auto max_span_ns = std::numeric_limits<std::uint64_t>::max() - edge_ns;
-    auto latest_end_ns = edge_ns + std::min(span_ns, max_span_ns);
+    auto span_end_ns = edge_ns + std::min(limits.span_ns, max_span_ns);
+    auto latest_end_ns = std::min(span_end_ns, limits.next_migration_ns);
 
     auto end = std::find_if(std::next(first), samples.end(),
                             [&](const core::PmuSample& sample)
@@ -446,13 +507,15 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
 {
     auto migrations = store_->allMigrations();
     auto samples_by_thread = groupSamplesByThread(store_->allPmuSamples());
+    auto migration_times = groupMigrationTimesByThread(migrations);
 
     // Compute per-migration performance impact
     std::vector<MigrationImpact> impacts;
     impacts.reserve(migrations.size());
     for (const auto& migration : migrations)
     {
-        impacts.push_back(computeImpact(migration, samplesOf(samples_by_thread, migration.tid)));
+        impacts.push_back(computeImpact(migration, samplesOf(samples_by_thread, migration.tid),
+                                        migrationTimesOf(migration_times, migration.tid)));
     }
 
     // Aggregate into per-type and per-thread statistics and timelines
@@ -473,15 +536,18 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
 }
 
 auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
-                                      std::span<const core::PmuSample> thread_samples) const
+                                      std::span<const core::PmuSample> thread_samples,
+                                      std::span<const std::uint64_t> thread_migration_times) const
     -> MigrationImpact
 {
     // Classify migration type using topology
     auto type = core::classifyMigration(migration, *topology_);
 
     // The interval containing the migration mixes both cores, so it is skipped
-    auto before = measureBefore(thread_samples, migration.timestamp_ns, measurement_span_ns_);
-    auto after = measureAfter(thread_samples, migration.timestamp_ns, measurement_span_ns_);
+    auto limits =
+        measurementLimits(thread_migration_times, migration.timestamp_ns, measurement_span_ns_);
+    auto before = measureBefore(thread_samples, migration.timestamp_ns, limits);
+    auto after = measureAfter(thread_samples, migration.timestamp_ns, limits);
 
     // If either interval is missing, return a zero-confidence impact
     if (!before || !after)
