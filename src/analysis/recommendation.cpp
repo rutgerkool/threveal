@@ -31,6 +31,14 @@ constexpr auto fractionOf(std::uint32_t count, std::uint32_t total) noexcept -> 
     return total > 0 ? static_cast<double>(count) / static_cast<double>(total) : 0.0;
 }
 
+/**
+ *  Counts the migrations between a P-core and an E-core.
+ */
+constexpr auto crossTypeMigrations(const ThreadStatistics& stats) noexcept -> std::uint32_t
+{
+    return stats.p_to_e_migrations + stats.e_to_p_migrations;
+}
+
 }  // namespace
 
 RecommendationEngine::RecommendationEngine(std::uint64_t profiling_duration_ns) noexcept
@@ -199,7 +207,7 @@ auto RecommendationEngine::pinToECoresRule(const ThreadStatistics& stats) const
 auto RecommendationEngine::inconclusiveRule(const ThreadStatistics& stats) const
     -> std::optional<RuleOutcome>
 {
-    std::uint32_t cross_type = stats.p_to_e_migrations + stats.e_to_p_migrations;
+    std::uint32_t cross_type = crossTypeMigrations(stats);
     if (cross_type < min_migrations_)
     {
         return std::nullopt;
@@ -216,7 +224,7 @@ auto RecommendationEngine::inconclusiveRule(const ThreadStatistics& stats) const
 
 auto RecommendationEngine::noActionOutcome(const ThreadStatistics& stats) -> RuleOutcome
 {
-    std::uint32_t cross_type = stats.p_to_e_migrations + stats.e_to_p_migrations;
+    std::uint32_t cross_type = crossTypeMigrations(stats);
     if (cross_type > 0)
     {
         return RuleOutcome{
