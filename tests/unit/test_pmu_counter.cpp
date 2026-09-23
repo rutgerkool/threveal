@@ -58,8 +58,8 @@ TEST_CASE("PmuEventType toString", "[collection][PmuEventType]")
 {
     REQUIRE(toString(PmuEventType::kCycles) == "cycles");
     REQUIRE(toString(PmuEventType::kInstructions) == "instructions");
-    REQUIRE(toString(PmuEventType::kLlcLoads) == "LLC-loads");
-    REQUIRE(toString(PmuEventType::kLlcLoadMisses) == "LLC-load-misses");
+    REQUIRE(toString(PmuEventType::kLlcLoads) == "cache-references");
+    REQUIRE(toString(PmuEventType::kLlcLoadMisses) == "cache-misses");
     REQUIRE(toString(PmuEventType::kBranchMisses) == "branch-misses");
 }
 

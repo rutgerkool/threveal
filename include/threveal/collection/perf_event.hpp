@@ -85,9 +85,9 @@ enum class PmuEventType : std::uint8_t
         case PmuEventType::kInstructions:
             return "instructions";
         case PmuEventType::kLlcLoads:
-            return "LLC-loads";
+            return "cache-references";
         case PmuEventType::kLlcLoadMisses:
-            return "LLC-load-misses";
+            return "cache-misses";
         case PmuEventType::kBranchMisses:
             return "branch-misses";
     }

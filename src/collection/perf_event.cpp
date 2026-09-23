@@ -36,7 +36,7 @@ constexpr std::array<std::string_view, kMaxCorePmus> kHybridCorePmus = {"cpu_cor
 
 /**
  *  Places a PMU type in the upper config bits, where the kernel reads it as the
- *  PMU that should count a generic hardware or cache event.
+ *  PMU that should count a hardware event.
  */
 constexpr auto encodePmuType(std::uint32_t pmu_type) noexcept -> std::uint64_t
 {
@@ -69,34 +69,6 @@ auto makeHardwareEventAttr(std::uint64_t config, std::uint32_t pmu_type) -> perf
     attr.disabled = 1;
 
     // Exclude kernel and hypervisor to avoid needing elevated privileges
-    attr.exclude_kernel = 1;
-    attr.exclude_hv = 1;
-
-    return attr;
-}
-
-/**
- *  Configures a perf_event_attr structure for a cache event.
- *
- *  @param      cache_id   The cache level (e.g., PERF_COUNT_HW_CACHE_LL).
- *  @param      op_id      The operation (e.g., PERF_COUNT_HW_CACHE_OP_READ).
- *  @param      result_id  The result type (e.g., PERF_COUNT_HW_CACHE_RESULT_MISS).
- *  @param      pmu_type   The PMU that should count the event.
- *  @return     Configured perf_event_attr structure ready for perf_event_open().
- */
-auto makeCacheEventAttr(std::uint64_t cache_id, std::uint64_t op_id, std::uint64_t result_id,
-                        std::uint32_t pmu_type) -> perf_event_attr
-{
-    perf_event_attr attr{};
-    std::memset(&attr, 0, sizeof(attr));
-
-    attr.type = PERF_TYPE_HW_CACHE;
-    attr.size = sizeof(attr);
-
-    // Encode cache_id, operation, and result into the config field.
-    attr.config = cache_id | (op_id << 8) | (result_id << 16) | encodePmuType(pmu_type);
-
-    attr.disabled = 1;
     attr.exclude_kernel = 1;
     attr.exclude_hv = 1;
 
@@ -149,15 +121,13 @@ auto makeEventAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_att
 
         case PmuEventType::kLlcLoads:
 
-            // Last-level cache read accesses
-            return makeCacheEventAttr(PERF_COUNT_HW_CACHE_LL, PERF_COUNT_HW_CACHE_OP_READ,
-                                      PERF_COUNT_HW_CACHE_RESULT_ACCESS, pmu_type);
+            // Last-level cache references
+            return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_REFERENCES, pmu_type);
 
         case PmuEventType::kLlcLoadMisses:
 
-            // Last-level cache read misses
-            return makeCacheEventAttr(PERF_COUNT_HW_CACHE_LL, PERF_COUNT_HW_CACHE_OP_READ,
-                                      PERF_COUNT_HW_CACHE_RESULT_MISS, pmu_type);
+            // Last-level cache misses
+            return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_MISSES, pmu_type);
     }
 
     // Unreachable if all enum cases handled, but provides safe fallback

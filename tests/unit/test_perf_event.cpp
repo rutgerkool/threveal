@@ -144,6 +144,18 @@ TEST_CASE("makeEventAttr leaves the config untouched for the default PMU",
     REQUIRE(attr.config == PERF_COUNT_HW_CPU_CYCLES);
 }
 
+TEST_CASE("makeEventAttr counts the last-level cache with the architectural events",
+          "[collection][perf_event]")
+{
+    auto references = makeEventAttr(PmuEventType::kLlcLoads);
+    auto misses = makeEventAttr(PmuEventType::kLlcLoadMisses);
+
+    REQUIRE(references.type == PERF_TYPE_HARDWARE);
+    REQUIRE(references.config == PERF_COUNT_HW_CACHE_REFERENCES);
+    REQUIRE(misses.type == PERF_TYPE_HARDWARE);
+    REQUIRE(misses.config == PERF_COUNT_HW_CACHE_MISSES);
+}
+
 TEST_CASE("makeEventAttr encodes the PMU type in the upper config bits", "[collection][perf_event]")
 {
     constexpr std::uint32_t kAtomPmuType = 10;
