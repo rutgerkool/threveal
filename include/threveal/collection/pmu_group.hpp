@@ -35,14 +35,14 @@ struct PmuGroupReading
     std::uint64_t instructions;
 
     /**
-     *  Last-level cache load references.
+     *  Last-level cache references.
      */
-    std::uint64_t llc_loads;
+    std::uint64_t llc_references;
 
     /**
-     *  Last-level cache load misses.
+     *  Last-level cache misses.
      */
-    std::uint64_t llc_load_misses;
+    std::uint64_t llc_misses;
 
     /**
      *  Branch mispredictions.
@@ -70,11 +70,11 @@ struct PmuGroupReading
      */
     [[nodiscard]] constexpr auto llcMissRate() const noexcept -> double
     {
-        if (llc_loads == 0)
+        if (llc_references == 0)
         {
             return 0.0;
         }
-        return static_cast<double>(llc_load_misses) / static_cast<double>(llc_loads);
+        return static_cast<double>(llc_misses) / static_cast<double>(llc_references);
     }
 
     /**
@@ -89,8 +89,8 @@ struct PmuGroupReading
         return PmuGroupReading{
             .cycles = cycles - earlier.cycles,
             .instructions = instructions - earlier.instructions,
-            .llc_loads = llc_loads - earlier.llc_loads,
-            .llc_load_misses = llc_load_misses - earlier.llc_load_misses,
+            .llc_references = llc_references - earlier.llc_references,
+            .llc_misses = llc_misses - earlier.llc_misses,
             .branch_misses = branch_misses - earlier.branch_misses,
         };
     }

@@ -159,12 +159,12 @@ struct PmuSample
     std::uint64_t cycles;
 
     /**
-     *  Number of last-level cache load misses since last sample.
+     *  Number of last-level cache misses since last sample.
      */
     std::uint64_t llc_misses;
 
     /**
-     *  Number of last-level cache load references since last sample.
+     *  Number of last-level cache references since last sample.
      */
     std::uint64_t llc_references;
 

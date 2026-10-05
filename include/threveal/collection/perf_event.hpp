@@ -55,14 +55,14 @@ enum class PmuEventType : std::uint8_t
     kInstructions = 1,
 
     /**
-     *  Last-level cache load references.
+     *  Last-level cache references.
      */
-    kLlcLoads = 2,
+    kLlcReferences = 2,
 
     /**
-     *  Last-level cache load misses.
+     *  Last-level cache misses.
      */
-    kLlcLoadMisses = 3,
+    kLlcMisses = 3,
 
     /**
      *  Branch mispredictions.
@@ -84,9 +84,9 @@ enum class PmuEventType : std::uint8_t
             return "cycles";
         case PmuEventType::kInstructions:
             return "instructions";
-        case PmuEventType::kLlcLoads:
+        case PmuEventType::kLlcReferences:
             return "cache-references";
-        case PmuEventType::kLlcLoadMisses:
+        case PmuEventType::kLlcMisses:
             return "cache-misses";
         case PmuEventType::kBranchMisses:
             return "branch-misses";

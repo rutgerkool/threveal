@@ -35,8 +35,8 @@ enum CounterIndex : std::uint8_t
 {
     kCycles = 0,         // Group leader, must be first
     kInstructions = 1,   // For IPC calculation
-    kLlcLoads = 2,       // Cache miss rate denominator
-    kLlcLoadMisses = 3,  // Indicates cache state destruction
+    kLlcReferences = 2,  // Cache miss rate denominator
+    kLlcMisses = 3,      // Indicates cache state destruction
     kBranchMisses = 4,   // May spike after migration
 };
 
@@ -44,8 +44,8 @@ enum CounterIndex : std::uint8_t
  *  Events in counter order, matching CounterIndex. The leader must come first.
  */
 constexpr std::array<PmuEventType, PmuGroup::kCounterCount> kGroupEvents{
-    PmuEventType::kCycles,        PmuEventType::kInstructions, PmuEventType::kLlcLoads,
-    PmuEventType::kLlcLoadMisses, PmuEventType::kBranchMisses,
+    PmuEventType::kCycles,    PmuEventType::kInstructions, PmuEventType::kLlcReferences,
+    PmuEventType::kLlcMisses, PmuEventType::kBranchMisses,
 };
 
 /**
@@ -230,8 +230,8 @@ auto PmuGroup::read() const -> std::expected<PmuGroupReading, core::PmuError>
     return PmuGroupReading{
         .cycles = totals[kCycles],
         .instructions = totals[kInstructions],
-        .llc_loads = totals[kLlcLoads],
-        .llc_load_misses = totals[kLlcLoadMisses],
+        .llc_references = totals[kLlcReferences],
+        .llc_misses = totals[kLlcMisses],
         .branch_misses = totals[kBranchMisses],
     };
 }

@@ -58,8 +58,8 @@ TEST_CASE("PmuEventType toString", "[collection][PmuEventType]")
 {
     REQUIRE(toString(PmuEventType::kCycles) == "cycles");
     REQUIRE(toString(PmuEventType::kInstructions) == "instructions");
-    REQUIRE(toString(PmuEventType::kLlcLoads) == "cache-references");
-    REQUIRE(toString(PmuEventType::kLlcLoadMisses) == "cache-misses");
+    REQUIRE(toString(PmuEventType::kLlcReferences) == "cache-references");
+    REQUIRE(toString(PmuEventType::kLlcMisses) == "cache-misses");
     REQUIRE(toString(PmuEventType::kBranchMisses) == "branch-misses");
 }
 
@@ -226,9 +226,9 @@ TEST_CASE("PmuCounter all event types can be created", "[collection][PmuCounter]
         REQUIRE(counter.has_value());
     }
 
-    SECTION("LLC loads")
+    SECTION("LLC references")
     {
-        auto counter = PmuCounter::create(PmuEventType::kLlcLoads);
+        auto counter = PmuCounter::create(PmuEventType::kLlcReferences);
 
         // LLC events may not be supported on all hardware
         if (!counter.has_value())
@@ -237,9 +237,9 @@ TEST_CASE("PmuCounter all event types can be created", "[collection][PmuCounter]
         }
     }
 
-    SECTION("LLC load misses")
+    SECTION("LLC misses")
     {
-        auto counter = PmuCounter::create(PmuEventType::kLlcLoadMisses);
+        auto counter = PmuCounter::create(PmuEventType::kLlcMisses);
 
         if (!counter.has_value())
         {

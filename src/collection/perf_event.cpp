@@ -119,12 +119,12 @@ auto makeEventAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_att
             // Branch predictions that were incorrect
             return makeHardwareEventAttr(PERF_COUNT_HW_BRANCH_MISSES, pmu_type);
 
-        case PmuEventType::kLlcLoads:
+        case PmuEventType::kLlcReferences:
 
             // Last-level cache references
             return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_REFERENCES, pmu_type);
 
-        case PmuEventType::kLlcLoadMisses:
+        case PmuEventType::kLlcMisses:
 
             // Last-level cache misses
             return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_MISSES, pmu_type);

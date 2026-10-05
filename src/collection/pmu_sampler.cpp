@@ -252,8 +252,8 @@ auto PmuSampler::collectSample() -> bool
         .cpu_id = *cpu_id,
         .instructions = delta.instructions,
         .cycles = delta.cycles,
-        .llc_misses = delta.llc_load_misses,
-        .llc_references = delta.llc_loads,
+        .llc_misses = delta.llc_misses,
+        .llc_references = delta.llc_references,
         .branch_misses = delta.branch_misses,
     };
 
