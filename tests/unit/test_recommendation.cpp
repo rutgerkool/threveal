@@ -445,7 +445,15 @@ TEST_CASE("RecommendationEngine explanations report the measured values",
     {
         auto result = engine.analyze({makeStats(42, 10, 3, 2, 0, 5, 0.0, 0.02)})[0];
         REQUIRE_THAT(result.explanation, ContainsSubstring("80%"));
-        REQUIRE_THAT(result.explanation, ContainsSubstring("0.02"));
+        REQUIRE_THAT(result.explanation, ContainsSubstring("gains only 0.02 IPC"));
+    }
+
+    SECTION("E-core pinning reports a loss on P-cores as a loss")
+    {
+        auto result = engine.analyze({makeStats(42, 10, 3, 2, 0, 5, 0.0, -0.13)})[0];
+        REQUIRE(result.recommendation == AffinityRecommendation::kPinToECores);
+        REQUIRE_THAT(result.explanation, ContainsSubstring("loses 0.13 IPC"));
+        REQUIRE_THAT(result.explanation, !ContainsSubstring("-0.13"));
     }
 
     SECTION("Investigating further reports the cross-type counts")

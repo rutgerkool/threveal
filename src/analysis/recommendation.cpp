@@ -198,13 +198,16 @@ auto RecommendationEngine::pinToECoresRule(const ThreadStatistics& stats) const
         return std::nullopt;
     }
 
+    auto p_core_effect = (stats.avg_ipc_gain_on_e_to_p < 0.0)
+                             ? fmt::format("loses {:.2f} IPC", -stats.avg_ipc_gain_on_e_to_p)
+                             : fmt::format("gains only {:.2f} IPC", stats.avg_ipc_gain_on_e_to_p);
+
     return RuleOutcome{
         .recommendation = AffinityRecommendation::kPinToECores,
         .explanation = fmt::format(
-            "Thread has {:.0f}% E-core activity and gains only {:.2f} IPC "
-            "when migrated to a P-core. "
+            "Thread has {:.0f}% E-core activity and {} when migrated to a P-core. "
             "Pinning to E-cores eliminates unnecessary migrations without harming throughput.",
-            e_core_fraction * 100.0, stats.avg_ipc_gain_on_e_to_p),
+            e_core_fraction * 100.0, p_core_effect),
     };
 }
 
