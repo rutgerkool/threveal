@@ -184,7 +184,7 @@ TEST_CASE("RecommendationEngine recommends kPinToECores when thread is mostly on
 {
     RecommendationEngine engine(kOneSecondNs);
 
-    auto stats = makeStats(42, 10, 2, 2, 0, 6, 0.0, 0.02);
+    auto stats = makeStats(42, 10, 2, 3, 0, 5, 0.0, 0.02);
     auto results = engine.analyze({stats});
 
     REQUIRE(results[0].recommendation == AffinityRecommendation::kPinToECores);
@@ -196,7 +196,7 @@ TEST_CASE("RecommendationEngine does NOT recommend kPinToECores when P-cores giv
 {
     RecommendationEngine engine(kOneSecondNs);
 
-    auto stats = makeStats(42, 10, 2, 0, 0, 8, 0.0, 0.5);
+    auto stats = makeStats(42, 10, 2, 3, 0, 5, 0.0, 0.5);
     auto results = engine.analyze({stats});
 
     REQUIRE(results[0].recommendation != AffinityRecommendation::kPinToECores);
@@ -243,6 +243,28 @@ TEST_CASE("RecommendationEngine does not judge too few cross-type migrations",
         auto results = engine.analyze({makeStats(42, 10, 2, 2, 6, 0, -0.05, 0.05)});
 
         REQUIRE(results[0].recommendation == AffinityRecommendation::kNone);
+    }
+}
+
+TEST_CASE("RecommendationEngine does not pin with too few cross-type migrations",
+          "[analysis][RecommendationEngine]")
+{
+    RecommendationEngine engine(kOneSecondNs);
+
+    SECTION("P-cores")
+    {
+        auto result = engine.analyze({makeStats(42, 10, 4, 0, 6, 0, -0.5)})[0];
+
+        REQUIRE(result.recommendation == AffinityRecommendation::kNone);
+        REQUIRE_THAT(result.explanation, ContainsSubstring("too few"));
+    }
+
+    SECTION("E-cores")
+    {
+        auto result = engine.analyze({makeStats(42, 10, 2, 2, 0, 6, 0.0, 0.02)})[0];
+
+        REQUIRE(result.recommendation == AffinityRecommendation::kNone);
+        REQUIRE_THAT(result.explanation, ContainsSubstring("too few"));
     }
 }
 
@@ -316,7 +338,7 @@ TEST_CASE("RecommendationEngine analyzes a thread with exactly the minimum migra
 {
     RecommendationEngine engine(kOneSecondNs);
 
-    auto stats = makeStats(42, 5, 3, 0, 2, 0, -0.5);
+    auto stats = makeStats(42, 5, 5, 0, 0, 0, -0.5);
     auto results = engine.analyze({stats});
 
     REQUIRE(results[0].recommendation == AffinityRecommendation::kPinToPCores);
@@ -329,7 +351,7 @@ TEST_CASE("RecommendationEngine thresholds behave correctly at their boundaries"
 
     SECTION("P to E fraction exactly at threshold pins to P-cores")
     {
-        auto stats = makeStats(42, 10, 3, 0, 7, 0, -0.5);
+        auto stats = makeStats(42, 10, 3, 2, 5, 0, -0.5);
         REQUIRE(engine.analyze({stats})[0].recommendation == AffinityRecommendation::kPinToPCores);
     }
 
@@ -348,13 +370,13 @@ TEST_CASE("RecommendationEngine thresholds behave correctly at their boundaries"
 
     SECTION("E-core fraction exactly at threshold does not pin to E-cores")
     {
-        auto stats = makeStats(42, 10, 2, 2, 3, 3, 0.0, 0.02);
+        auto stats = makeStats(42, 10, 2, 3, 2, 3, 0.0, 0.02);
         REQUIRE(engine.analyze({stats})[0].recommendation != AffinityRecommendation::kPinToECores);
     }
 
     SECTION("IPC gain exactly at threshold does not pin to E-cores")
     {
-        auto stats = makeStats(42, 10, 2, 2, 0, 6, 0.0, 0.10);
+        auto stats = makeStats(42, 10, 2, 3, 0, 5, 0.0, 0.10);
         REQUIRE(engine.analyze({stats})[0].recommendation != AffinityRecommendation::kPinToECores);
     }
 }
@@ -365,7 +387,7 @@ TEST_CASE("RecommendationEngine counts P to E migrations as E-core activity",
     RecommendationEngine engine(kOneSecondNs);
 
     // E to E alone is 40%, only with the P to E arrivals does it pass 50%
-    auto stats = makeStats(42, 10, 2, 2, 2, 4, 0.0, 0.02);
+    auto stats = makeStats(42, 10, 2, 3, 1, 4, 0.0, 0.02);
     auto results = engine.analyze({stats});
 
     REQUIRE(results[0].recommendation == AffinityRecommendation::kPinToECores);
@@ -421,15 +443,16 @@ TEST_CASE("RecommendationEngine explanations report the measured values",
 
     SECTION("E-core pinning reports E-core share and IPC gain")
     {
-        auto result = engine.analyze({makeStats(42, 10, 2, 2, 0, 6, 0.0, 0.02)})[0];
+        auto result = engine.analyze({makeStats(42, 10, 3, 2, 0, 5, 0.0, 0.02)})[0];
         REQUIRE_THAT(result.explanation, ContainsSubstring("80%"));
         REQUIRE_THAT(result.explanation, ContainsSubstring("0.02"));
     }
 
     SECTION("Investigating further reports the cross-type counts")
     {
-        auto result = engine.analyze({makeStats(42, 10, 1, 2, 7, 0)})[0];
-        REQUIRE_THAT(result.explanation, ContainsSubstring("P→E: 1, E→P: 2"));
+        auto result = engine.analyze({makeStats(42, 10, 2, 3, 5, 0)})[0];
+        REQUIRE(result.recommendation == AffinityRecommendation::kInvestigateFurther);
+        REQUIRE_THAT(result.explanation, ContainsSubstring("P→E: 2, E→P: 3"));
     }
 }
 

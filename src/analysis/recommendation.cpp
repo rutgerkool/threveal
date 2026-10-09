@@ -141,10 +141,11 @@ auto RecommendationEngine::pinToPCoresRule(const ThreadStatistics& stats,
                                            double p_to_e_fraction) const
     -> std::optional<RuleOutcome>
 {
+    bool enough_cross_type = (crossTypeMigrations(stats) >= min_migrations_);
     bool high_p_to_e_fraction = (p_to_e_fraction >= p_to_e_fraction_threshold_);
     bool significant_ipc_loss = (stats.avg_ipc_loss_on_p_to_e < ipc_loss_threshold_);
 
-    if (!high_p_to_e_fraction || !significant_ipc_loss)
+    if (!enough_cross_type || !high_p_to_e_fraction || !significant_ipc_loss)
     {
         return std::nullopt;
     }
@@ -189,7 +190,10 @@ auto RecommendationEngine::pinToECoresRule(const ThreadStatistics& stats) const
     // Only worth pinning if the scheduler actually moves the thread to P-cores
     bool is_being_pulled_to_p_cores = (stats.e_to_p_migrations > 0);
 
-    if (!mostly_on_e_cores || !no_significant_p_core_benefit || !is_being_pulled_to_p_cores)
+    bool enough_cross_type = (crossTypeMigrations(stats) >= min_migrations_);
+
+    if (!enough_cross_type || !mostly_on_e_cores || !no_significant_p_core_benefit ||
+        !is_being_pulled_to_p_cores)
     {
         return std::nullopt;
     }
