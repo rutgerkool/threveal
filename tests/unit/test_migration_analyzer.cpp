@@ -565,6 +565,7 @@ TEST_CASE("MigrationAnalyzer thread averages exclude low-confidence impacts",
     const auto& stats = result.thread_stats[0];
 
     REQUIRE(stats.p_to_e_migrations == 2);
+    REQUIRE(stats.measured_p_to_e_migrations == 1);
     REQUIRE(stats.avg_ipc_loss_on_p_to_e == Approx(-1.0));
     REQUIRE(stats.avg_cache_miss_delta == Approx(0.1));
 }
@@ -597,6 +598,8 @@ TEST_CASE("MigrationAnalyzer thread cache delta averages over all cross-type mig
     REQUIRE(stats.avg_cache_miss_delta == Approx(0.1 / 3.0));
     REQUIRE(stats.avg_ipc_loss_on_p_to_e == Approx(-1.0));
     REQUIRE(stats.avg_ipc_gain_on_e_to_p == Approx(1.0));
+    REQUIRE(stats.measured_p_to_e_migrations == 2);
+    REQUIRE(stats.measured_e_to_p_migrations == 1);
 }
 
 TEST_CASE("MigrationAnalyzer skips the interval that contains the migration",

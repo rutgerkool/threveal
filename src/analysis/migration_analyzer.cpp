@@ -472,6 +472,8 @@ auto toThreadStatistics(std::uint32_t tid, const ThreadAccumulator& acc) -> Thre
         .avg_ipc_loss_on_p_to_e = average(acc.p_to_e_ipc_sum, acc.p_to_e_confident),
         .avg_ipc_gain_on_e_to_p = average(acc.e_to_p_ipc_sum, acc.e_to_p_confident),
         .avg_cache_miss_delta = average(acc.cache_miss_sum, acc.cross_type_confident),
+        .measured_p_to_e_migrations = acc.p_to_e_confident,
+        .measured_e_to_p_migrations = acc.e_to_p_confident,
     };
 }
 

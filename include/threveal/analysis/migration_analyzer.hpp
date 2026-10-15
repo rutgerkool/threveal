@@ -153,6 +153,16 @@ struct ThreadStatistics
      *  Average LLC miss rate delta across all cross-type migrations.
      */
     double avg_cache_miss_delta;
+
+    /**
+     *  Number of P to E migrations measured with enough confidence for the IPC average.
+     */
+    std::uint32_t measured_p_to_e_migrations;
+
+    /**
+     *  Number of E to P migrations measured with enough confidence for the IPC average.
+     */
+    std::uint32_t measured_e_to_p_migrations;
 };
 
 /**

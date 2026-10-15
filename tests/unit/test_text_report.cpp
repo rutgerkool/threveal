@@ -46,6 +46,8 @@ auto makeThread(std::uint32_t tid, std::uint32_t p_to_e, std::uint32_t e_to_p) -
         .avg_ipc_loss_on_p_to_e = -0.25,
         .avg_ipc_gain_on_e_to_p = 0.5,
         .avg_cache_miss_delta = 0.0,
+        .measured_p_to_e_migrations = p_to_e,
+        .measured_e_to_p_migrations = e_to_p,
     };
 }
 
