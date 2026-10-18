@@ -172,12 +172,12 @@ void appendThreads(std::string& out, const analysis::AnalysisResult& result)
         {
             break;
         }
-        fmt::format_to(std::back_inserter(out),
-                       "  {:>8}  {:<16} {:>6} {:>5} {:>5} {:>5} {:>5} {:>9} {:>9}\n", stats.tid,
-                       stats.comm, stats.total_migrations, stats.p_to_e_migrations,
-                       stats.e_to_p_migrations, stats.p_to_p_migrations, stats.e_to_e_migrations,
-                       averageOrDash(stats.avg_ipc_loss_on_p_to_e, stats.p_to_e_migrations),
-                       averageOrDash(stats.avg_ipc_gain_on_e_to_p, stats.e_to_p_migrations));
+        fmt::format_to(
+            std::back_inserter(out), "  {:>8}  {:<16} {:>6} {:>5} {:>5} {:>5} {:>5} {:>9} {:>9}\n",
+            stats.tid, stats.comm, stats.total_migrations, stats.p_to_e_migrations,
+            stats.e_to_p_migrations, stats.p_to_p_migrations, stats.e_to_e_migrations,
+            averageOrDash(stats.avg_ipc_loss_on_p_to_e, stats.measured_p_to_e_migrations),
+            averageOrDash(stats.avg_ipc_gain_on_e_to_p, stats.measured_e_to_p_migrations));
         ++listed;
     }
 

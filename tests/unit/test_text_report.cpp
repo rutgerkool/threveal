@@ -151,6 +151,15 @@ TEST_CASE("Text report thread table", "[output][text_report]")
         REQUIRE(contains(report, "        -    +0.500"));
     }
 
+    SECTION("a migration type that was never measured shows a dash for its IPC change")
+    {
+        auto thread = makeThread(7, 1, 2);
+        thread.measured_p_to_e_migrations = 0;
+        auto report = formatTextReport(makeResult({thread}), {}, kDuration);
+
+        REQUIRE(contains(report, "        -    +0.500"));
+    }
+
     SECTION("threads beyond the limit are summarized")
     {
         std::vector<ThreadStatistics> threads;
