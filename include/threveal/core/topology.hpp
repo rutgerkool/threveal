@@ -41,6 +41,17 @@ class TopologyMap
     TopologyMap(std::span<const CpuId> p_cores, std::span<const CpuId> e_cores);
 
     /**
+     *  Constructs a TopologyMap from known core lists and the physical core of each CPU.
+     *
+     *  @param      p_cores            Span of CPU IDs that are Performance cores.
+     *  @param      e_cores            Span of CPU IDs that are Efficiency cores.
+     *  @param      physical_core_ids  The physical core of each CPU, indexed by CPU ID, with
+     *                                 kInvalidCpuId where it is unknown.
+     */
+    TopologyMap(std::span<const CpuId> p_cores, std::span<const CpuId> e_cores,
+                std::span<const CpuId> physical_core_ids);
+
+    /**
      *  Retrieves the core type for a given CPU ID.
      *
      *  @param      cpu_id  The logical CPU identifier
@@ -86,6 +97,14 @@ class TopologyMap
      *              Returns false if SMT data is unavailable or CPUs are invalid.
      */
     [[nodiscard]] auto isSmtSibling(CpuId cpu_a, CpuId cpu_b) const noexcept -> bool;
+
+    /**
+     *  Retrieves the physical core of each CPU.
+     *
+     *  @return     The physical core IDs indexed by CPU ID, or an empty span if they are
+     *              unknown.
+     */
+    [[nodiscard]] auto getPhysicalCoreIds() const noexcept -> std::span<const CpuId>;
 
     /**
      *  Loads CPU topology from sysfs.

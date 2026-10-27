@@ -268,6 +268,13 @@ TopologyMap::TopologyMap(std::span<const CpuId> p_cores, std::span<const CpuId> 
     buildLookupTable();
 }
 
+TopologyMap::TopologyMap(std::span<const CpuId> p_cores, std::span<const CpuId> e_cores,
+                         std::span<const CpuId> physical_core_ids)
+    : TopologyMap(p_cores, e_cores)
+{
+    physical_core_id_.assign(physical_core_ids.begin(), physical_core_ids.end());
+}
+
 auto TopologyMap::getCoreType(CpuId cpu_id) const -> std::expected<CoreType, TopologyError>
 {
     if (cpu_id >= cpu_to_type_.size())
@@ -326,6 +333,11 @@ auto TopologyMap::isSmtSibling(CpuId cpu_a, CpuId cpu_b) const noexcept -> bool
 
     // SMT siblings share the same physical core but are different logical CPUs
     return cpu_a != cpu_b && physical_core_id_[cpu_a] == physical_core_id_[cpu_b];
+}
+
+auto TopologyMap::getPhysicalCoreIds() const noexcept -> std::span<const CpuId>
+{
+    return physical_core_id_;
 }
 
 auto TopologyMap::loadFromSysfs() -> std::expected<TopologyMap, TopologyError>

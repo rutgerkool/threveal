@@ -547,3 +547,52 @@ TEST_CASE("TopologyMap isSmtSibling without SMT data", "[topology][TopologyMap][
         REQUIRE(map.isSmtSibling(99, 100) == false);
     }
 }
+
+TEST_CASE("TopologyMap isSmtSibling with physical core IDs", "[topology][TopologyMap][smt]")
+{
+    std::vector<CpuId> p_cores = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+    std::vector<CpuId> e_cores = {12, 13, 14, 15, 16, 17, 18, 19};
+    std::vector<CpuId> core_ids = {0,  0,  4,  4,  8,  8,  12, 12, 16, 16,
+                                   20, 20, 24, 25, 26, 27, 28, 29, 30, 31};
+
+    TopologyMap map(p_cores, e_cores, core_ids);
+
+    SECTION("CPUs on the same P-core are siblings")
+    {
+        REQUIRE(map.isSmtSibling(0, 1));
+        REQUIRE(map.isSmtSibling(1, 0));
+        REQUIRE(map.isSmtSibling(10, 11));
+    }
+
+    SECTION("CPUs on different cores are not siblings")
+    {
+        REQUIRE_FALSE(map.isSmtSibling(1, 2));
+        REQUIRE_FALSE(map.isSmtSibling(11, 12));
+        REQUIRE_FALSE(map.isSmtSibling(12, 13));
+    }
+
+    SECTION("a CPU is not its own sibling")
+    {
+        REQUIRE_FALSE(map.isSmtSibling(0, 0));
+    }
+
+    SECTION("CPUs with unknown cores are not siblings")
+    {
+        core_ids[0] = threveal::core::kInvalidCpuId;
+        core_ids[1] = threveal::core::kInvalidCpuId;
+        TopologyMap partial(p_cores, e_cores, core_ids);
+
+        REQUIRE_FALSE(partial.isSmtSibling(0, 1));
+    }
+}
+
+TEST_CASE("TopologyMap returns the physical core IDs it was given", "[topology][TopologyMap][smt]")
+{
+    std::vector<CpuId> p_cores = {0, 1};
+    std::vector<CpuId> e_cores = {2};
+    std::vector<CpuId> core_ids = {0, 0, 8};
+
+    REQUIRE(TopologyMap(p_cores, e_cores, core_ids).getPhysicalCoreIds().size() == 3);
+    REQUIRE(TopologyMap(p_cores, e_cores, core_ids).getPhysicalCoreIds()[2] == 8);
+    REQUIRE(TopologyMap(p_cores, e_cores).getPhysicalCoreIds().empty());
+}
