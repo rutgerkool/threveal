@@ -129,7 +129,8 @@ auto sampleFromJson(const json& value) -> core::PmuSample
 
 auto topologyFromJson(const json& value) -> core::TopologyMap
 {
-    return core::TopologyMap{cpuList(value, "p_cores"), cpuList(value, "e_cores")};
+    return core::TopologyMap{cpuList(value, "p_cores"), cpuList(value, "e_cores"),
+                             cpuList(value, "physical_core_ids")};
 }
 
 auto recordingFromJson(const json& value) -> std::expected<Recording, RecordingError>
@@ -178,7 +179,8 @@ auto serializeRecording(const Recording& recording) -> std::string
         {"duration_ns", recording.duration_ns},
         {"topology",
          {{"p_cores", recording.topology.getPCores()},
-          {"e_cores", recording.topology.getECores()}}},
+          {"e_cores", recording.topology.getECores()},
+          {"physical_core_ids", recording.topology.getPhysicalCoreIds()}}},
         {"migrations", std::move(migrations)},
         {"samples", std::move(samples)},
     };

@@ -75,7 +75,8 @@ auto makeRecording() -> Recording
 auto recordingJson(std::string_view migrations, std::string_view samples) -> std::string
 {
     return std::string(R"({"format":"threveal-recording","version":1,"duration_ns":1,)"
-                       R"("topology":{"p_cores":[0],"e_cores":[12]},"migrations":)") +
+                       R"("topology":{"p_cores":[0],"e_cores":[12],"physical_core_ids":[]},)"
+                       R"("migrations":)") +
            std::string(migrations) + R"(,"samples":)" + std::string(samples) + "}";
 }
 
@@ -144,6 +145,23 @@ TEST_CASE("Recording round-trips through JSON", "[storage][recording]")
     REQUIRE(sample.llc_misses == 30);
     REQUIRE(sample.llc_references == 40);
     REQUIRE(sample.branch_misses == 50);
+}
+
+TEST_CASE("Recording keeps the physical core of each CPU", "[storage][recording]")
+{
+    std::vector<CpuId> p_cores = {0, 1};
+    std::vector<CpuId> e_cores = {2};
+    std::vector<CpuId> core_ids = {0, 0, 8};
+
+    auto recording = makeRecording();
+    recording.topology = TopologyMap{p_cores, e_cores, core_ids};
+
+    auto parsed = parseRecording(serializeRecording(recording));
+    REQUIRE(parsed.has_value());
+
+    auto loaded = parsed->topology.getPhysicalCoreIds();
+    REQUIRE(std::vector<CpuId>(loaded.begin(), loaded.end()) == core_ids);
+    REQUIRE(parsed->topology.isSmtSibling(0, 1));
 }
 
 TEST_CASE("Recording keeps events in time order when loaded", "[storage][recording]")
