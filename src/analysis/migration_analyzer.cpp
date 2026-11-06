@@ -149,7 +149,8 @@ auto measurementLimits(std::span<const std::uint64_t> migration_times, std::uint
  */
 struct MeasuredSide
 {
-    std::uint64_t edge_ns;
+    std::uint64_t start_ns;
+    std::uint64_t end_ns;
     core::PmuSample totals;
 };
 
@@ -195,8 +196,11 @@ auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_
                                   std::make_reverse_iterator(samples.begin()), leaves_run)
                          .base();
     auto first = (run_start == last) ? last : std::next(run_start);
+    auto start_ns =
+        (first == samples.begin()) ? first->timestamp_ns : std::prev(first)->timestamp_ns;
 
-    return MeasuredSide{.edge_ns = edge_ns, .totals = sumCounters({first, end})};
+    return MeasuredSide{
+        .start_ns = start_ns, .end_ns = edge_ns, .totals = sumCounters({first, end})};
 }
 
 /**
@@ -224,7 +228,9 @@ auto measureAfter(std::span<const core::PmuSample> samples, std::uint64_t time_n
                                        sample.cpu_id != first->cpu_id;
                             });
 
-    return MeasuredSide{.edge_ns = edge_ns, .totals = sumCounters({first, end})};
+    return MeasuredSide{.start_ns = edge_ns,
+                        .end_ns = std::prev(end)->timestamp_ns,
+                        .totals = sumCounters({first, end})};
 }
 
 /**
@@ -558,8 +564,8 @@ auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
     }
 
     // Compute time gaps between the measured intervals and the migration
-    auto gap_before_ns = migration.timestamp_ns - before->edge_ns;
-    auto gap_after_ns = after->edge_ns - migration.timestamp_ns;
+    auto gap_before_ns = migration.timestamp_ns - before->end_ns;
+    auto gap_after_ns = after->start_ns - migration.timestamp_ns;
 
     // Reject samples that are too far from the migration event
     if (gap_before_ns > max_sample_gap_ns_ || gap_after_ns > max_sample_gap_ns_)
