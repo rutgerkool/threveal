@@ -23,6 +23,28 @@ namespace threveal::analysis
 {
 
 /**
+ *  Whether the hyper-threading sibling of the P-core in a migration ran another thread.
+ */
+enum class SiblingActivity : std::uint8_t
+{
+    /**
+     *  Not known, because the migration stayed on one core type, was not measured, or the
+     *  recording has no physical cores.
+     */
+    kUnknown,
+
+    /**
+     *  No other thread of the process ran on the sibling while the P-core was measured.
+     */
+    kIdle,
+
+    /**
+     *  Another thread of the process ran on the sibling while the P-core was measured.
+     */
+    kBusy,
+};
+
+/**
  *  Performance impact of a single migration event.
  */
 struct MigrationImpact
@@ -56,6 +78,12 @@ struct MigrationImpact
      *  Confidence score for this impact measurement (0.0 to 1.0).
      */
     double confidence;
+
+    /**
+     *  Whether the P-core's sibling ran another thread of the process, for migrations
+     *  between a P-core and an E-core.
+     */
+    SiblingActivity p_core_sibling;
 };
 
 /**

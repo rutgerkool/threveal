@@ -50,6 +50,7 @@ namespace
         .cache_miss_delta = 0.0,
         .branch_miss_delta = 0.0,
         .confidence = 0.0,
+        .p_core_sibling = SiblingActivity::kUnknown,
     };
 }
 
@@ -587,6 +588,7 @@ auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
         .cache_miss_delta = cache_miss_delta,
         .branch_miss_delta = branch_miss_delta,
         .confidence = confidence,
+        .p_core_sibling = SiblingActivity::kUnknown,
     };
 }
 
