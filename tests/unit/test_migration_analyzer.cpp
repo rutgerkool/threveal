@@ -806,6 +806,12 @@ TEST_CASE("MigrationAnalyzer tells whether the P-core sibling was busy after an 
         REQUIRE(sibling() == SiblingActivity::kIdle);
     }
 
+    SECTION("another thread is parked on the sibling without running")
+    {
+        store.addPmuSample(makePmuSample(5'000'000, 43, 1, 0, 0, 0, 0, 0));
+        REQUIRE(sibling() == SiblingActivity::kIdle);
+    }
+
     SECTION("another thread runs on the sibling only outside the measured time")
     {
         store.addPmuSample(makeHighPerfSample(3'000'000, 43, 1));

@@ -154,7 +154,12 @@ auto siblingActivity(std::span<const core::PmuSample> samples, std::uint64_t sta
 {
     auto first = std::ranges::lower_bound(samples, start_ns, {}, &core::PmuSample::timestamp_ns);
     auto last = std::ranges::upper_bound(samples, end_ns, {}, &core::PmuSample::timestamp_ns);
-    return (first != last) ? SiblingActivity::kBusy : SiblingActivity::kIdle;
+    bool busy = std::any_of(first, last,
+                            [](const core::PmuSample& sample)
+                            {
+                                return sample.cycles > 0;
+                            });
+    return busy ? SiblingActivity::kBusy : SiblingActivity::kIdle;
 }
 
 /**
