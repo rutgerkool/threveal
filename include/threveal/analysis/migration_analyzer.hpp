@@ -15,6 +15,7 @@
 #include "threveal/core/types.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -325,12 +326,13 @@ class MigrationAnalyzer
      *  @param      thread_samples          The migrated thread's PMU samples, sorted by
      *                                      timestamp.
      *  @param      thread_migration_times  The times of all the thread's migrations, sorted.
+     *  @param      sibling_samples         The samples on the sibling of the migrations P-core
      *  @return     The computed impact with confidence score.
      */
-    [[nodiscard]] auto computeImpact(const core::MigrationEvent& migration,
-                                     std::span<const core::PmuSample> thread_samples,
-                                     std::span<const std::uint64_t> thread_migration_times) const
-        -> MigrationImpact;
+    [[nodiscard]] auto computeImpact(
+        const core::MigrationEvent& migration, std::span<const core::PmuSample> thread_samples,
+        std::span<const std::uint64_t> thread_migration_times,
+        std::optional<std::span<const core::PmuSample>> sibling_samples) const -> MigrationImpact;
 
     /**
      *  Calculates a confidence score based on sample proximity to the migration.

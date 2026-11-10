@@ -20,6 +20,7 @@
 using Catch::Approx;
 using threveal::analysis::EventStore;
 using threveal::analysis::MigrationAnalyzer;
+using threveal::analysis::SiblingActivity;
 using threveal::core::CpuId;
 using threveal::core::MigrationEvent;
 using threveal::core::MigrationType;
@@ -34,6 +35,17 @@ auto makeTestTopology() -> TopologyMap
     std::vector<CpuId> p_cores = {0, 1, 2, 3, 4, 5};
     std::vector<CpuId> e_cores = {12, 13, 14, 15, 16, 17};
     return TopologyMap{p_cores, e_cores};
+}
+
+/**
+ *  Two P-cores with two hyper-threads each (CPUs 0 and 1, 2 and 3) and two E-cores (4 and 5).
+ */
+auto makeSmtTopology() -> TopologyMap
+{
+    std::vector<CpuId> p_cores = {0, 1, 2, 3};
+    std::vector<CpuId> e_cores = {4, 5};
+    std::vector<CpuId> core_ids = {0, 0, 4, 4, 8, 9};
+    return TopologyMap{p_cores, e_cores, core_ids};
 }
 
 auto makeMigration(std::uint64_t timestamp_ns, std::uint32_t tid, CpuId src, CpuId dst)
@@ -759,6 +771,82 @@ TEST_CASE("MigrationAnalyzer uses the configured measurement span", "[analysis][
         auto result = analyzer.analyze();
 
         REQUIRE(result.impacts[0].ipc_delta == Approx(1.0 - 2.0));
+    }
+}
+
+TEST_CASE("MigrationAnalyzer tells whether the P-core sibling was busy after an E to P migration",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeSmtTopology();
+
+    // Thread 42 moves from E-core 4 to CPU 0, measured on CPU 0 from 4 to 6 ms
+    store.addPmuSample(makeLowPerfSample(1'000'000, 42, 4));
+    store.addPmuSample(makeLowPerfSample(2'000'000, 42, 4));
+    store.addPmuSample(makeLowPerfSample(3'000'000, 42, 4));
+    store.addMigration(makeMigration(3'500'000, 42, 4, 0));
+    store.addPmuSample(makeHighPerfSample(4'000'000, 42, 0));
+    store.addPmuSample(makeHighPerfSample(5'000'000, 42, 0));
+    store.addPmuSample(makeHighPerfSample(6'000'000, 42, 0));
+
+    auto sibling = [&]
+    {
+        MigrationAnalyzer analyzer(store, topology);
+        return analyzer.analyze().impacts[0].p_core_sibling;
+    };
+
+    SECTION("another thread runs on the sibling")
+    {
+        store.addPmuSample(makeHighPerfSample(5'000'000, 43, 1));
+        REQUIRE(sibling() == SiblingActivity::kBusy);
+    }
+
+    SECTION("no other thread is on the sibling")
+    {
+        REQUIRE(sibling() == SiblingActivity::kIdle);
+    }
+
+    SECTION("another thread runs on the sibling only outside the measured time")
+    {
+        store.addPmuSample(makeHighPerfSample(3'000'000, 43, 1));
+        store.addPmuSample(makeHighPerfSample(7'000'000, 43, 1));
+        REQUIRE(sibling() == SiblingActivity::kIdle);
+    }
+
+    SECTION("another thread runs on a different P-core")
+    {
+        store.addPmuSample(makeHighPerfSample(5'000'000, 43, 2));
+        REQUIRE(sibling() == SiblingActivity::kIdle);
+    }
+}
+
+TEST_CASE("MigrationAnalyzer leaves the P-core sibling unknown when it cannot tell",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+
+    store.addPmuSample(makeHighPerfSample(1'000'000, 42, 0));
+    store.addPmuSample(makeHighPerfSample(2'000'000, 42, 0));
+    store.addMigration(makeMigration(2'500'000, 42, 0, 2));
+    store.addPmuSample(makeHighPerfSample(3'000'000, 42, 2));
+    store.addPmuSample(makeHighPerfSample(4'000'000, 42, 2));
+    store.addPmuSample(makeHighPerfSample(3'000'000, 43, 1));
+
+    SECTION("a migration between P-cores")
+    {
+        auto topology = makeSmtTopology();
+        MigrationAnalyzer analyzer(store, topology);
+        REQUIRE(analyzer.analyze().impacts[0].p_core_sibling == SiblingActivity::kUnknown);
+    }
+
+    SECTION("a migration without samples")
+    {
+        EventStore empty;
+        empty.addMigration(makeMigration(1'000'000, 42, 4, 0));
+
+        auto topology = makeSmtTopology();
+        MigrationAnalyzer analyzer(empty, topology);
+        REQUIRE(analyzer.analyze().impacts[0].p_core_sibling == SiblingActivity::kUnknown);
     }
 }
 

@@ -87,6 +87,77 @@ auto samplesOf(const SamplesByThread& by_thread, std::uint32_t tid)
 }
 
 /**
+ *  PMU samples grouped per CPU they were read on, each CPU's samples in time order.
+ */
+using SamplesByCpu = std::unordered_map<core::CpuId, std::vector<core::PmuSample>>;
+
+/**
+ *  Groups time-ordered PMU samples by the CPU they were read on.
+ */
+auto groupSamplesByCpu(std::span<const core::PmuSample> samples) -> SamplesByCpu
+{
+    SamplesByCpu by_cpu;
+    for (const auto& sample : samples)
+    {
+        by_cpu[sample.cpu_id].push_back(sample);
+    }
+    return by_cpu;
+}
+
+/**
+ *  Returns the hyper-threading sibling of a CPU, if it has one.
+ */
+auto smtSiblingOf(const core::TopologyMap& topology, core::CpuId cpu) -> std::optional<core::CpuId>
+{
+    auto cpu_count = static_cast<core::CpuId>(topology.getPhysicalCoreIds().size());
+    for (core::CpuId other = 0; other < cpu_count; ++other)
+    {
+        if (topology.isSmtSibling(cpu, other))
+        {
+            return other;
+        }
+    }
+    return std::nullopt;
+}
+
+/**
+ *  Returns the samples on the sibling of the P-core an E to P migration moves to
+ */
+auto pCoreSiblingSamples(const core::MigrationEvent& migration, const core::TopologyMap& topology,
+                         const SamplesByCpu& by_cpu)
+    -> std::optional<std::span<const core::PmuSample>>
+{
+    if (core::classifyMigration(migration, topology) != core::MigrationType::kEToP)
+    {
+        return std::nullopt;
+    }
+
+    auto sibling = smtSiblingOf(topology, migration.dst_cpu);
+    if (!sibling)
+    {
+        return std::nullopt;
+    }
+
+    auto it = by_cpu.find(*sibling);
+    if (it == by_cpu.end())
+    {
+        return std::span<const core::PmuSample>{};
+    }
+    return std::span<const core::PmuSample>{it->second};
+}
+
+/**
+ *  Tells whether a thread ran on a sibling CPU between two points in time.
+ */
+auto siblingActivity(std::span<const core::PmuSample> samples, std::uint64_t start_ns,
+                     std::uint64_t end_ns) -> SiblingActivity
+{
+    auto first = std::ranges::lower_bound(samples, start_ns, {}, &core::PmuSample::timestamp_ns);
+    auto last = std::ranges::upper_bound(samples, end_ns, {}, &core::PmuSample::timestamp_ns);
+    return (first != last) ? SiblingActivity::kBusy : SiblingActivity::kIdle;
+}
+
+/**
  *  Migration times grouped per thread, each thread's times in increasing order.
  */
 using MigrationTimesByThread = std::unordered_map<std::uint32_t, std::vector<std::uint64_t>>;
@@ -517,14 +588,17 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
     auto migrations = store_->allMigrations();
     auto samples_by_thread = groupSamplesByThread(store_->allPmuSamples());
     auto migration_times = groupMigrationTimesByThread(migrations);
+    auto samples_by_cpu = groupSamplesByCpu(store_->allPmuSamples());
 
     // Compute per-migration performance impact
     std::vector<MigrationImpact> impacts;
     impacts.reserve(migrations.size());
     for (const auto& migration : migrations)
     {
-        impacts.push_back(computeImpact(migration, samplesOf(samples_by_thread, migration.tid),
-                                        migrationTimesOf(migration_times, migration.tid)));
+        impacts.push_back(
+            computeImpact(migration, samplesOf(samples_by_thread, migration.tid),
+                          migrationTimesOf(migration_times, migration.tid),
+                          pCoreSiblingSamples(migration, *topology_, samples_by_cpu)));
     }
 
     // Aggregate into per-type and per-thread statistics and timelines
@@ -544,10 +618,10 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
     };
 }
 
-auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
-                                      std::span<const core::PmuSample> thread_samples,
-                                      std::span<const std::uint64_t> thread_migration_times) const
-    -> MigrationImpact
+auto MigrationAnalyzer::computeImpact(
+    const core::MigrationEvent& migration, std::span<const core::PmuSample> thread_samples,
+    std::span<const std::uint64_t> thread_migration_times,
+    std::optional<std::span<const core::PmuSample>> sibling_samples) const -> MigrationImpact
 {
     // Classify migration type using topology
     auto type = core::classifyMigration(migration, *topology_);
@@ -581,6 +655,12 @@ auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
 
     double confidence = calculateConfidence(gap_before_ns, gap_after_ns);
 
+    auto p_core_sibling = SiblingActivity::kUnknown;
+    if (sibling_samples)
+    {
+        p_core_sibling = siblingActivity(*sibling_samples, after->start_ns, after->end_ns);
+    }
+
     return MigrationImpact{
         .event = migration,
         .type = type,
@@ -588,7 +668,7 @@ auto MigrationAnalyzer::computeImpact(const core::MigrationEvent& migration,
         .cache_miss_delta = cache_miss_delta,
         .branch_miss_delta = branch_miss_delta,
         .confidence = confidence,
-        .p_core_sibling = SiblingActivity::kUnknown,
+        .p_core_sibling = p_core_sibling,
     };
 }
 
