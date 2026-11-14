@@ -121,18 +121,20 @@ auto smtSiblingOf(const core::TopologyMap& topology, core::CpuId cpu) -> std::op
 }
 
 /**
- *  Returns the samples on the sibling of the P-core an E to P migration moves to
+ *  Returns the samples on the sibling of the P-core a migration leaves or moves to
  */
 auto pCoreSiblingSamples(const core::MigrationEvent& migration, const core::TopologyMap& topology,
                          const SamplesByCpu& by_cpu)
     -> std::optional<std::span<const core::PmuSample>>
 {
-    if (core::classifyMigration(migration, topology) != core::MigrationType::kEToP)
+    auto type = core::classifyMigration(migration, topology);
+    if (type != core::MigrationType::kPToE && type != core::MigrationType::kEToP)
     {
         return std::nullopt;
     }
 
-    auto sibling = smtSiblingOf(topology, migration.dst_cpu);
+    auto p_core = (type == core::MigrationType::kPToE) ? migration.src_cpu : migration.dst_cpu;
+    auto sibling = smtSiblingOf(topology, p_core);
     if (!sibling)
     {
         return std::nullopt;
@@ -663,7 +665,9 @@ auto MigrationAnalyzer::computeImpact(
     auto p_core_sibling = SiblingActivity::kUnknown;
     if (sibling_samples)
     {
-        p_core_sibling = siblingActivity(*sibling_samples, after->start_ns, after->end_ns);
+        const auto& p_core_side = (type == core::MigrationType::kPToE) ? *before : *after;
+        p_core_sibling =
+            siblingActivity(*sibling_samples, p_core_side.start_ns, p_core_side.end_ns);
     }
 
     return MigrationImpact{

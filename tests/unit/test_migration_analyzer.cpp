@@ -826,6 +826,38 @@ TEST_CASE("MigrationAnalyzer tells whether the P-core sibling was busy after an 
     }
 }
 
+TEST_CASE("MigrationAnalyzer checks the P-core sibling before a P to E migration",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeSmtTopology();
+
+    store.addPmuSample(makeHighPerfSample(1'000'000, 42, 3));
+    store.addPmuSample(makeHighPerfSample(2'000'000, 42, 3));
+    store.addPmuSample(makeHighPerfSample(3'000'000, 42, 3));
+    store.addMigration(makeMigration(3'500'000, 42, 3, 5));
+    store.addPmuSample(makeLowPerfSample(4'000'000, 42, 5));
+    store.addPmuSample(makeLowPerfSample(5'000'000, 42, 5));
+
+    auto sibling = [&]
+    {
+        MigrationAnalyzer analyzer(store, topology);
+        return analyzer.analyze().impacts[0].p_core_sibling;
+    };
+
+    SECTION("another thread runs on the sibling while the P-core is measured")
+    {
+        store.addPmuSample(makeHighPerfSample(2'000'000, 43, 2));
+        REQUIRE(sibling() == SiblingActivity::kBusy);
+    }
+
+    SECTION("another thread runs on the sibling only after the thread left")
+    {
+        store.addPmuSample(makeHighPerfSample(5'000'000, 43, 2));
+        REQUIRE(sibling() == SiblingActivity::kIdle);
+    }
+}
+
 TEST_CASE("MigrationAnalyzer leaves the P-core sibling unknown when it cannot tell",
           "[analysis][MigrationAnalyzer]")
 {
@@ -843,6 +875,19 @@ TEST_CASE("MigrationAnalyzer leaves the P-core sibling unknown when it cannot te
         auto topology = makeSmtTopology();
         MigrationAnalyzer analyzer(store, topology);
         REQUIRE(analyzer.analyze().impacts[0].p_core_sibling == SiblingActivity::kUnknown);
+    }
+
+    SECTION("a topology without physical cores")
+    {
+        store.addMigration(makeMigration(4'500'000, 42, 2, 12));
+        store.addPmuSample(makeLowPerfSample(5'000'000, 42, 12));
+        store.addPmuSample(makeLowPerfSample(6'000'000, 42, 12));
+
+        auto topology = makeTestTopology();
+        MigrationAnalyzer analyzer(store, topology);
+        auto impacts = analyzer.analyze().impacts;
+        REQUIRE(impacts[1].type == MigrationType::kPToE);
+        REQUIRE(impacts[1].p_core_sibling == SiblingActivity::kUnknown);
     }
 
     SECTION("a migration without samples")
