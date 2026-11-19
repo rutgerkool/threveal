@@ -211,6 +211,32 @@ struct ThreadTimeline
 };
 
 /**
+ *  The IPC change of P to E or E to P migrations whose P-core had an idle or a busy sibling.
+ */
+struct SiblingStats
+{
+    /**
+     *  The migration type, P to E or E to P.
+     */
+    core::MigrationType type;
+
+    /**
+     *  Whether the P-core's sibling was idle or busy.
+     */
+    SiblingActivity p_core_sibling;
+
+    /**
+     *  Number of migrations measured with enough confidence.
+     */
+    std::uint32_t count;
+
+    /**
+     *  Average IPC delta across those migrations.
+     */
+    double avg_ipc_delta;
+};
+
+/**
  *  Complete analysis results from a profiling session.
  */
 struct AnalysisResult
@@ -224,6 +250,11 @@ struct AnalysisResult
      *  Aggregated statistics grouped by migration type.
      */
     std::vector<MigrationTypeStats> type_stats;
+
+    /**
+     *  Statistics of P to E and E to P migrations by the activity of the P-core's sibling.
+     */
+    std::vector<SiblingStats> sibling_stats;
 
     /**
      *  Per-thread analysis summaries.

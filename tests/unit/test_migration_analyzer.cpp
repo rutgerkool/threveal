@@ -901,6 +901,60 @@ TEST_CASE("MigrationAnalyzer leaves the P-core sibling unknown when it cannot te
     }
 }
 
+TEST_CASE("MigrationAnalyzer averages the IPC change by the P-core sibling",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeSmtTopology();
+
+    store.addPmuSample(makeLowPerfSample(1'000'000, 42, 4));
+    store.addPmuSample(makeLowPerfSample(2'000'000, 42, 4));
+    store.addMigration(makeMigration(2'500'000, 42, 4, 0));
+    store.addPmuSample(makeHighPerfSample(3'000'000, 42, 0));
+    store.addPmuSample(makeHighPerfSample(4'000'000, 42, 0));
+    store.addPmuSample(makeHighPerfSample(4'000'000, 43, 1));
+
+    store.addPmuSample(makeLowPerfSample(1'000'000, 44, 5));
+    store.addPmuSample(makeLowPerfSample(2'000'000, 44, 5));
+    store.addMigration(makeMigration(2'500'000, 44, 5, 2));
+    store.addPmuSample(makeHighPerfSample(3'000'000, 44, 2));
+    store.addPmuSample(makePmuSample(4'000'000, 44, 2, 3'000'000, 1'000'000, 0, 1000, 0));
+    store.addPmuSample(makeLowPerfSample(11'000'000, 45, 5));
+    store.addPmuSample(makeLowPerfSample(12'000'000, 45, 5));
+    store.addMigration(makeMigration(12'500'000, 45, 5, 2));
+    store.addPmuSample(makeHighPerfSample(13'000'000, 45, 2));
+    store.addPmuSample(makePmuSample(14'000'000, 45, 2, 4'000'000, 1'000'000, 0, 1000, 0));
+
+    MigrationAnalyzer analyzer(store, topology);
+
+    SECTION("idle and busy siblings are counted apart")
+    {
+        auto stats = analyzer.analyze().sibling_stats;
+
+        REQUIRE(stats.size() == 2);
+        REQUIRE(stats[0].type == MigrationType::kEToP);
+        REQUIRE(stats[0].p_core_sibling == SiblingActivity::kIdle);
+        REQUIRE(stats[0].count == 2);
+        REQUIRE(stats[0].avg_ipc_delta == Approx(((3.0 - 1.0) + (4.0 - 1.0)) / 2.0));
+        REQUIRE(stats[1].p_core_sibling == SiblingActivity::kBusy);
+        REQUIRE(stats[1].count == 1);
+        REQUIRE(stats[1].avg_ipc_delta == Approx(2.0 - 1.0));
+    }
+
+    SECTION("migrations below the confidence threshold are left out")
+    {
+        analyzer.setMinConfidence(1.1);
+        REQUIRE(analyzer.analyze().sibling_stats.empty());
+    }
+
+    SECTION("a topology without physical cores has no sibling statistics")
+    {
+        auto plain = makeTestTopology();
+        MigrationAnalyzer without_cores(store, plain);
+        REQUIRE(without_cores.analyze().sibling_stats.empty());
+    }
+}
+
 TEST_CASE("MigrationAnalyzer has no timelines without events", "[analysis][MigrationAnalyzer]")
 {
     EventStore store;

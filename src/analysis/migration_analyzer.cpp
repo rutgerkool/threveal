@@ -165,6 +165,40 @@ auto siblingActivity(std::span<const core::PmuSample> samples, std::uint64_t sta
 }
 
 /**
+ * Aggregates the IPC changes of P to E and E to P migrations by the activity of the P-core's
+ * sibling
+ */
+auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_confidence)
+    -> std::vector<SiblingStats>
+{
+    std::vector<SiblingStats> result;
+    for (auto type : {core::MigrationType::kPToE, core::MigrationType::kEToP})
+    {
+        for (auto activity : {SiblingActivity::kIdle, SiblingActivity::kBusy})
+        {
+            SiblingStats stats{
+                .type = type, .p_core_sibling = activity, .count = 0, .avg_ipc_delta = 0.0};
+            double ipc_sum = 0.0;
+            for (const auto& impact : impacts)
+            {
+                if (impact.type == type && impact.p_core_sibling == activity &&
+                    impact.confidence >= min_confidence)
+                {
+                    ++stats.count;
+                    ipc_sum += impact.ipc_delta;
+                }
+            }
+            if (stats.count > 0)
+            {
+                stats.avg_ipc_delta = ipc_sum / static_cast<double>(stats.count);
+                result.push_back(stats);
+            }
+        }
+    }
+    return result;
+}
+
+/**
  *  Migration times grouped per thread, each thread's times in increasing order.
  */
 using MigrationTimesByThread = std::unordered_map<std::uint32_t, std::vector<std::uint64_t>>;
@@ -611,6 +645,7 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
     // Aggregate into per-type and per-thread statistics and timelines
     auto correlated = countCorrelated(impacts, min_confidence_);
     auto type_stats = aggregateByType(impacts);
+    auto sibling_stats = aggregateBySibling(impacts, min_confidence_);
     auto thread_stats = aggregateByThread(impacts);
     auto timelines = buildTimelines(groupMigrationsByThread(impacts), samples_by_thread,
                                     recordedRange(migrations, store_->allPmuSamples()), window_ns_);
@@ -618,6 +653,7 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
     return AnalysisResult{
         .impacts = std::move(impacts),
         .type_stats = std::move(type_stats),
+        .sibling_stats = std::move(sibling_stats),
         .thread_stats = std::move(thread_stats),
         .total_migrations = static_cast<std::uint32_t>(migrations.size()),
         .correlated_migrations = correlated,
