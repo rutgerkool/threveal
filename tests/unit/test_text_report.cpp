@@ -21,6 +21,8 @@
 using threveal::analysis::AffinityRecommendation;
 using threveal::analysis::AnalysisResult;
 using threveal::analysis::MigrationTypeStats;
+using threveal::analysis::SiblingActivity;
+using threveal::analysis::SiblingStats;
 using threveal::analysis::ThreadRecommendation;
 using threveal::analysis::ThreadStatistics;
 using threveal::core::MigrationType;
@@ -129,6 +131,7 @@ TEST_CASE("Text report of an empty recording", "[output][text_report]")
     REQUIRE(contains(report, "No migrations were recorded."));
     REQUIRE(contains(report, "No affinity changes recommended."));
     REQUIRE_FALSE(contains(report, "By migration type"));
+    REQUIRE_FALSE(contains(report, "By P-core sibling"));
     REQUIRE_FALSE(contains(report, "Threads with the most migrations"));
     REQUIRE(report.ends_with('\n'));
 }
@@ -139,6 +142,29 @@ TEST_CASE("Text report overview and migration types", "[output][text_report]")
 
     REQUIRE(contains(report, "52 recorded, 24 correlated with performance samples (46%)"));
     REQUIRE(contains(report, "P→E        12       -1.000            +0.031         0.84"));
+}
+
+TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output][text_report]")
+{
+    auto result = makeResult({});
+    result.sibling_stats.push_back(SiblingStats{
+        .type = MigrationType::kPToE,
+        .p_core_sibling = SiblingActivity::kIdle,
+        .count = 12,
+        .avg_ipc_delta = 0.114,
+    });
+    result.sibling_stats.push_back(SiblingStats{
+        .type = MigrationType::kEToP,
+        .p_core_sibling = SiblingActivity::kBusy,
+        .count = 5,
+        .avg_ipc_delta = -0.21,
+    });
+    auto report = formatTextReport(result, {}, kDuration);
+
+    REQUIRE(contains(report, "By P-core sibling"));
+    REQUIRE(contains(report, "P→E   idle         12       +0.114"));
+    REQUIRE(contains(report, "E→P   busy          5       -0.210"));
+    REQUIRE(report.find("By P-core sibling") > report.find("By migration type"));
 }
 
 TEST_CASE("Text report thread table", "[output][text_report]")

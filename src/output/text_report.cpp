@@ -153,6 +153,41 @@ void appendTypeStats(std::string& out, const analysis::AnalysisResult& result)
     }
 }
 
+/**
+ *  Names the activity of a P-core's sibling.
+ */
+auto describe(analysis::SiblingActivity activity) -> std::string_view
+{
+    switch (activity)
+    {
+        case analysis::SiblingActivity::kIdle:
+            return "idle";
+        case analysis::SiblingActivity::kBusy:
+            return "busy";
+        case analysis::SiblingActivity::kUnknown:
+            break;
+    }
+    return "unknown";
+}
+
+void appendSiblingStats(std::string& out, const analysis::AnalysisResult& result)
+{
+    if (result.sibling_stats.empty())
+    {
+        return;
+    }
+
+    out += "\nBy P-core sibling (P→E and E→P, was the P-core's other hyper-thread busy?)\n";
+    fmt::format_to(std::back_inserter(out), "  {:<5} {:<7} {:>7} {:>12}\n", "Type", "Sibling",
+                   "Count", "IPC change");
+    for (const auto& stats : result.sibling_stats)
+    {
+        fmt::format_to(std::back_inserter(out), "  {:<5} {:<7} {:>7} {:>+12.3f}\n",
+                       core::toString(stats.type), describe(stats.p_core_sibling), stats.count,
+                       stats.avg_ipc_delta);
+    }
+}
+
 void appendThreads(std::string& out, const analysis::AnalysisResult& result)
 {
     if (result.thread_stats.empty())
@@ -221,6 +256,7 @@ auto formatTextReport(const analysis::AnalysisResult& result,
     std::string out;
     appendOverview(out, result, duration_ns);
     appendTypeStats(out, result);
+    appendSiblingStats(out, result);
     appendThreads(out, result);
     appendRecommendations(out, recommendations);
     return out;
