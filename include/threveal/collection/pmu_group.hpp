@@ -50,6 +50,11 @@ struct PmuGroupReading
     std::uint64_t branch_misses;
 
     /**
+     *  Nanoseconds the counters ran, which for a thread's counters is its time on a CPU.
+     */
+    std::uint64_t running_ns;
+
+    /**
      *  Computes IPC
      *
      *  @return     IPC value, or 0.0 if cycles is zero.
@@ -92,6 +97,7 @@ struct PmuGroupReading
             .llc_references = llc_references - earlier.llc_references,
             .llc_misses = llc_misses - earlier.llc_misses,
             .branch_misses = branch_misses - earlier.branch_misses,
+            .running_ns = running_ns - earlier.running_ns,
         };
     }
 };

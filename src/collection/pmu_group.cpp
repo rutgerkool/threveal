@@ -54,7 +54,7 @@ constexpr std::array<PmuEventType, PmuGroup::kCounterCount> kGroupEvents{
 auto makeLeaderAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_attr
 {
     auto attr = makeEventAttr(event, pmu_type);
-    attr.read_format = PERF_FORMAT_GROUP;
+    attr.read_format = PERF_FORMAT_GROUP | PERF_FORMAT_TOTAL_TIME_RUNNING;
     return attr;
 }
 
@@ -98,27 +98,27 @@ auto openGroup(std::array<int, PmuGroup::kCounterCount>& fds, pid_t tid, int cpu
 }
 
 /**
- *  Structure for reading group format data.
+ *  The layout the kernel uses for a group read with PERF_FORMAT_TOTAL_TIME_RUNNING.
  */
 struct GroupReadFormat
 {
     std::uint64_t nr;                                           // Number of counters in group
+    std::uint64_t time_running;                                 // Nanoseconds the group ran
     std::array<std::uint64_t, PmuGroup::kCounterCount> values;  // Counter values in order
 };
 
 /**
- *  Reads every counter of one group through its leader.
+ *  Reads every counter of one group, and the time it ran, through its leader.
  *
  *  @param      leader_fd  File descriptor of the group leader.
- *  @return     The counter values in counter order, or PmuError on failure.
+ *  @return     The group's data, or PmuError on failure.
  */
-auto readGroupValues(int leader_fd)
-    -> std::expected<std::array<std::uint64_t, PmuGroup::kCounterCount>, core::PmuError>
+auto readGroupValues(int leader_fd) -> std::expected<GroupReadFormat, core::PmuError>
 {
     GroupReadFormat data{};
 
     ssize_t bytes_read = ::read(leader_fd, &data, sizeof(data));
-    if (bytes_read < 0 || static_cast<std::size_t>(bytes_read) < sizeof(data.nr))
+    if (bytes_read < 0 || static_cast<std::size_t>(bytes_read) != sizeof(data))
     {
         return std::unexpected(core::PmuError::kReadFailed);
     }
@@ -128,7 +128,7 @@ auto readGroupValues(int leader_fd)
         return std::unexpected(core::PmuError::kReadFailed);
     }
 
-    return data.values;
+    return data;
 }
 
 }  // namespace
@@ -208,6 +208,7 @@ auto PmuGroup::read() const -> std::expected<PmuGroupReading, core::PmuError>
 
     // Each group only counts while the thread runs on its core type
     std::array<std::uint64_t, kCounterCount> totals{};
+    std::uint64_t running_ns = 0;
     for (const auto& fds : groups_)
     {
         if (fds[kCycles] == kInvalidFd)
@@ -215,16 +216,17 @@ auto PmuGroup::read() const -> std::expected<PmuGroupReading, core::PmuError>
             continue;
         }
 
-        auto values = readGroupValues(fds[kCycles]);
-        if (!values)
+        auto data = readGroupValues(fds[kCycles]);
+        if (!data)
         {
-            return std::unexpected(values.error());
+            return std::unexpected(data.error());
         }
 
         for (std::size_t i = 0; i < kCounterCount; ++i)
         {
-            totals.at(i) += values->at(i);
+            totals.at(i) += data->values.at(i);
         }
+        running_ns += data->time_running;
     }
 
     return PmuGroupReading{
@@ -233,6 +235,7 @@ auto PmuGroup::read() const -> std::expected<PmuGroupReading, core::PmuError>
         .llc_references = totals[kLlcReferences],
         .llc_misses = totals[kLlcMisses],
         .branch_misses = totals[kBranchMisses],
+        .running_ns = running_ns,
     };
 }
 

@@ -53,6 +53,7 @@ void requireGroupCountsOn(CpuId cpu)
     REQUIRE(reading.has_value());
     REQUIRE(reading->cycles > 0);
     REQUIRE(reading->instructions > 0);
+    REQUIRE(reading->running_ns > 0);
 }
 
 }  // namespace
@@ -67,6 +68,7 @@ TEST_CASE("PmuGroupReading IPC calculation", "[collection][PmuGroupReading]")
             .llc_references = 0,
             .llc_misses = 0,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE_THAT(reading.ipc(), WithinRel(2.0, 0.001));
@@ -80,6 +82,7 @@ TEST_CASE("PmuGroupReading IPC calculation", "[collection][PmuGroupReading]")
             .llc_references = 0,
             .llc_misses = 0,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE(reading.ipc() == 0.0);
@@ -96,6 +99,7 @@ TEST_CASE("PmuGroupReading LLC miss rate calculation", "[collection][PmuGroupRea
             .llc_references = 1000,
             .llc_misses = 100,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE_THAT(reading.llcMissRate(), WithinRel(0.1, 0.001));
@@ -109,6 +113,7 @@ TEST_CASE("PmuGroupReading LLC miss rate calculation", "[collection][PmuGroupRea
             .llc_references = 0,
             .llc_misses = 100,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE(reading.llcMissRate() == 0.0);
@@ -124,6 +129,7 @@ TEST_CASE("PmuGroupReading since returns the per-counter difference",
         .llc_references = 300,
         .llc_misses = 40,
         .branch_misses = 5,
+        .running_ns = 10'000,
     };
     PmuGroupReading later{
         .cycles = 1600,
@@ -131,6 +137,7 @@ TEST_CASE("PmuGroupReading since returns the per-counter difference",
         .llc_references = 370,
         .llc_misses = 49,
         .branch_misses = 8,
+        .running_ns = 25'000,
     };
 
     auto delta = later.since(earlier);
@@ -140,6 +147,7 @@ TEST_CASE("PmuGroupReading since returns the per-counter difference",
     REQUIRE(delta.llc_references == 70);
     REQUIRE(delta.llc_misses == 9);
     REQUIRE(delta.branch_misses == 3);
+    REQUIRE(delta.running_ns == 15'000);
 }
 
 TEST_CASE("PmuGroupReading since itself is zero", "[collection][PmuGroupReading]")
@@ -150,6 +158,7 @@ TEST_CASE("PmuGroupReading since itself is zero", "[collection][PmuGroupReading]
         .llc_references = 300,
         .llc_misses = 40,
         .branch_misses = 5,
+        .running_ns = 0,
     };
 
     auto delta = reading.since(reading);
@@ -282,6 +291,7 @@ TEST_CASE("PmuGroup read returns values", "[collection][PmuGroup]")
     REQUIRE(reading.has_value());
     REQUIRE(reading->cycles > 0);
     REQUIRE(reading->instructions > 0);
+    REQUIRE(reading->running_ns > 0);
 }
 
 TEST_CASE("PmuGroup counts on both core types of a hybrid CPU", "[collection][PmuGroup]")
