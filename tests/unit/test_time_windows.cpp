@@ -37,6 +37,7 @@ auto makeIpcSample(std::uint64_t timestamp_ns, std::uint64_t instructions, std::
         .llc_misses = 0,
         .llc_references = 0,
         .branch_misses = 0,
+        .running_ns = 0,
     };
 }
 

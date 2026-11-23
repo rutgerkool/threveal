@@ -45,6 +45,7 @@ TEST_CASE("PmuSample IPC calculation", "[events][PmuSample]")
             .llc_misses = 0,
             .llc_references = 0,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE_THAT(sample.ipc(), WithinRel(2.0, 0.001));
@@ -61,6 +62,7 @@ TEST_CASE("PmuSample IPC calculation", "[events][PmuSample]")
             .llc_misses = 0,
             .llc_references = 0,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE(sample.ipc() == 0.0);
@@ -77,6 +79,7 @@ TEST_CASE("PmuSample IPC calculation", "[events][PmuSample]")
             .llc_misses = 0,
             .llc_references = 0,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE_THAT(sample.ipc(), WithinRel(0.5, 0.001));
@@ -96,6 +99,7 @@ TEST_CASE("PmuSample LLC miss rate calculation", "[events][PmuSample]")
             .llc_misses = 100,
             .llc_references = 1000,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE_THAT(sample.llcMissRate(), WithinRel(0.1, 0.001));
@@ -112,6 +116,7 @@ TEST_CASE("PmuSample LLC miss rate calculation", "[events][PmuSample]")
             .llc_misses = 100,
             .llc_references = 0,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE(sample.llcMissRate() == 0.0);
@@ -128,6 +133,7 @@ TEST_CASE("PmuSample LLC miss rate calculation", "[events][PmuSample]")
             .llc_misses = 500,
             .llc_references = 500,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE_THAT(sample.llcMissRate(), WithinRel(1.0, 0.001));
@@ -147,6 +153,7 @@ TEST_CASE("PmuSample branch miss rate calculation", "[events][PmuSample]")
             .llc_misses = 0,
             .llc_references = 0,
             .branch_misses = 5000,
+            .running_ns = 0,
         };
 
         REQUIRE_THAT(sample.branchMissRate(), WithinRel(0.005, 0.001));
@@ -163,6 +170,7 @@ TEST_CASE("PmuSample branch miss rate calculation", "[events][PmuSample]")
             .llc_misses = 0,
             .llc_references = 0,
             .branch_misses = 5000,
+            .running_ns = 0,
         };
 
         REQUIRE(sample.branchMissRate() == 0.0);
@@ -179,6 +187,7 @@ TEST_CASE("PmuSample branch miss rate calculation", "[events][PmuSample]")
             .llc_misses = 0,
             .llc_references = 0,
             .branch_misses = 0,
+            .running_ns = 0,
         };
 
         REQUIRE(sample.branchMissRate() == 0.0);

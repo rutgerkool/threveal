@@ -255,6 +255,7 @@ auto PmuSampler::collectSample() -> bool
         .llc_misses = delta.llc_misses,
         .llc_references = delta.llc_references,
         .branch_misses = delta.branch_misses,
+        .running_ns = delta.running_ns,
     };
 
     callback_(sample);

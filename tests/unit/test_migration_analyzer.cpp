@@ -77,6 +77,7 @@ auto makePmuSample(std::uint64_t timestamp_ns, std::uint32_t tid, CpuId cpu,
         .llc_misses = llc_misses,
         .llc_references = llc_references,
         .branch_misses = branch_misses,
+        .running_ns = 0,
     };
 }
 

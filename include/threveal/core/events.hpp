@@ -174,6 +174,11 @@ struct PmuSample
     std::uint64_t branch_misses;
 
     /**
+     *  Nanoseconds the thread ran on a CPU during the sampling interval.
+     */
+    std::uint64_t running_ns;
+
+    /**
      *  Computes the IPC for this sample.
      *
      *  @return     IPC value, or 0.0 if cycles is zero.

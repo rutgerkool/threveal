@@ -92,6 +92,7 @@ auto toJson(const core::PmuSample& sample) -> json
         {"llc_misses", sample.llc_misses},
         {"llc_references", sample.llc_references},
         {"branch_misses", sample.branch_misses},
+        {"running_ns", sample.running_ns},
     };
 }
 
@@ -124,6 +125,7 @@ auto sampleFromJson(const json& value) -> core::PmuSample
         .llc_misses = unsignedField<std::uint64_t>(value, "llc_misses"),
         .llc_references = unsignedField<std::uint64_t>(value, "llc_references"),
         .branch_misses = unsignedField<std::uint64_t>(value, "branch_misses"),
+        .running_ns = unsignedField<std::uint64_t>(value, "running_ns"),
     };
 }
 

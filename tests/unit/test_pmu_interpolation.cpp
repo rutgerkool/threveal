@@ -37,6 +37,7 @@ auto makeSample(std::uint64_t timestamp_ns, std::uint64_t base) -> PmuSample
         .llc_misses = base * 3,
         .llc_references = base * 4,
         .branch_misses = base * 5,
+        .running_ns = 0,
     };
 }
 
@@ -55,6 +56,7 @@ auto makeIpcSample(std::uint64_t timestamp_ns, std::uint64_t instructions, std::
         .llc_misses = 0,
         .llc_references = 0,
         .branch_misses = 0,
+        .running_ns = 0,
     };
 }
 

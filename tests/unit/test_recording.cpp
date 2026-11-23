@@ -65,6 +65,7 @@ auto makeRecording() -> Recording
         .llc_misses = 30,
         .llc_references = 40,
         .branch_misses = 50,
+        .running_ns = 60,
     });
     return recording;
 }
@@ -145,6 +146,7 @@ TEST_CASE("Recording round-trips through JSON", "[storage][recording]")
     REQUIRE(sample.llc_misses == 30);
     REQUIRE(sample.llc_references == 40);
     REQUIRE(sample.branch_misses == 50);
+    REQUIRE(sample.running_ns == 60);
 }
 
 TEST_CASE("Recording keeps the physical core of each CPU", "[storage][recording]")
@@ -170,7 +172,7 @@ TEST_CASE("Recording keeps events in time order when loaded", "[storage][recordi
     {
         return R"({"timestamp_ns":)" + std::to_string(timestamp_ns) +
                R"(,"tid":1,"cpu_id":0,"instructions":0,"cycles":0,"llc_misses":0,)"
-               R"("llc_references":0,"branch_misses":0})";
+               R"("llc_references":0,"branch_misses":0,"running_ns":0})";
     };
 
     auto parsed = parseRecording(recordingJson("[]", "[" + sample(300) + "," + sample(100) + "]"));

@@ -44,6 +44,7 @@ auto makePmuSample(std::uint64_t timestamp_ns, std::uint32_t tid, CpuId cpu) -> 
         .llc_misses = 100,
         .llc_references = 1000,
         .branch_misses = 50,
+        .running_ns = 0,
     };
 }
 
