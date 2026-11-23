@@ -194,6 +194,38 @@ TEST_CASE("PmuSample branch miss rate calculation", "[events][PmuSample]")
     }
 }
 
+TEST_CASE("PmuSample instructions per second", "[events][PmuSample]")
+{
+    PmuSample sample{
+        .timestamp_ns = 0,
+        .tid = 1,
+        .cpu_id = 0,
+        .instructions = 3'000'000,
+        .cycles = 3'860'000,
+        .llc_misses = 0,
+        .llc_references = 0,
+        .branch_misses = 0,
+        .running_ns = 1'000'000,
+    };
+
+    SECTION("instructions over the time the thread ran")
+    {
+        REQUIRE_THAT(sample.instructionsPerSecond(), WithinRel(3e9, 1e-9));
+    }
+
+    SECTION("clock speed over the time the thread ran")
+    {
+        REQUIRE_THAT(sample.clockGhz(), WithinRel(3.86, 1e-9));
+    }
+
+    SECTION("zero when the thread did not run")
+    {
+        sample.running_ns = 0;
+        REQUIRE(sample.instructionsPerSecond() == 0.0);
+        REQUIRE(sample.clockGhz() == 0.0);
+    }
+}
+
 TEST_CASE("classifyMigration with hybrid topology", "[events][classifyMigration]")
 {
     std::vector<CpuId> p_cores = {0, 1, 2, 3};

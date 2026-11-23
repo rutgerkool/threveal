@@ -219,6 +219,36 @@ struct PmuSample
         }
         return static_cast<double>(branch_misses) / static_cast<double>(instructions);
     }
+
+    /**
+     *  Computes the instructions retired per second the thread ran.
+     *
+     *  @return     Instructions per second, or 0.0 if the thread did not run.
+     */
+    [[nodiscard]] constexpr auto instructionsPerSecond() const noexcept -> double
+    {
+        constexpr double kNanosecondsPerSecond = 1e9;
+        if (running_ns == 0)
+        {
+            return 0.0;
+        }
+        return static_cast<double>(instructions) * kNanosecondsPerSecond /
+               static_cast<double>(running_ns);
+    }
+
+    /**
+     *  Computes the average clock speed while the thread ran.
+     *
+     *  @return     Clock speed in GHz, or 0.0 if the thread did not run.
+     */
+    [[nodiscard]] constexpr auto clockGhz() const noexcept -> double
+    {
+        if (running_ns == 0)
+        {
+            return 0.0;
+        }
+        return static_cast<double>(cycles) / static_cast<double>(running_ns);
+    }
 };
 
 /**
