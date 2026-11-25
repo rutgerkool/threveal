@@ -47,6 +47,7 @@ namespace
         .event = migration,
         .type = type,
         .ipc_delta = 0.0,
+        .speed_change = 0.0,
         .cache_miss_delta = 0.0,
         .branch_miss_delta = 0.0,
         .confidence = 0.0,
@@ -280,6 +281,7 @@ auto sumCounters(std::span<const core::PmuSample> samples) -> core::PmuSample
         totals.llc_misses += sample.llc_misses;
         totals.llc_references += sample.llc_references;
         totals.branch_misses += sample.branch_misses;
+        totals.running_ns += sample.running_ns;
     }
     return totals;
 }
@@ -693,6 +695,9 @@ auto MigrationAnalyzer::computeImpact(
 
     // Compute performance deltas across the migration boundary
     double ipc_delta = after->totals.ipc() - before->totals.ipc();
+    double speed_before = before->totals.instructionsPerSecond();
+    double speed_change =
+        (speed_before > 0.0) ? (after->totals.instructionsPerSecond() / speed_before) - 1.0 : 0.0;
     double cache_miss_delta = after->totals.llcMissRate() - before->totals.llcMissRate();
     double branch_miss_delta = after->totals.branchMissRate() - before->totals.branchMissRate();
 
@@ -710,6 +715,7 @@ auto MigrationAnalyzer::computeImpact(
         .event = migration,
         .type = type,
         .ipc_delta = ipc_delta,
+        .speed_change = speed_change,
         .cache_miss_delta = cache_miss_delta,
         .branch_miss_delta = branch_miss_delta,
         .confidence = confidence,

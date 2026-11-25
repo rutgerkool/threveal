@@ -956,6 +956,50 @@ TEST_CASE("MigrationAnalyzer averages the IPC change by the P-core sibling",
     }
 }
 
+TEST_CASE("MigrationAnalyzer measures the speed change in instructions per second",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeTestTopology();
+
+    auto timed = [](std::uint64_t timestamp_ns, CpuId cpu, std::uint64_t instructions,
+                    std::uint64_t running_ns)
+    {
+        auto sample = makePmuSample(timestamp_ns, 42, cpu, instructions, 1'000'000, 0, 1000, 0);
+        sample.running_ns = running_ns;
+        return sample;
+    };
+
+    store.addPmuSample(timed(1'000'000, 12, 1'000'000, 500'000));
+    store.addPmuSample(timed(2'000'000, 12, 1'000'000, 500'000));
+    store.addMigration(makeMigration(2'500'000, 42, 12, 0));
+    store.addPmuSample(timed(3'000'000, 0, 1'500'000, 250'000));
+    store.addPmuSample(timed(4'000'000, 0, 1'500'000, 250'000));
+
+    SECTION("the clock speed counts as well as IPC")
+    {
+        MigrationAnalyzer analyzer(store, topology);
+        auto result = analyzer.analyze();
+        const auto& impact = result.impacts[0];
+
+        REQUIRE(impact.ipc_delta == Approx(0.5));
+        REQUIRE(impact.speed_change == Approx((6e9 / 2e9) - 1.0));
+    }
+
+    SECTION("no change can be measured when the thread did not run before")
+    {
+        EventStore idle_before;
+        idle_before.addPmuSample(timed(1'000'000, 12, 0, 0));
+        idle_before.addPmuSample(timed(2'000'000, 12, 0, 0));
+        idle_before.addMigration(makeMigration(2'500'000, 42, 12, 0));
+        idle_before.addPmuSample(timed(3'000'000, 0, 1'500'000, 250'000));
+        idle_before.addPmuSample(timed(4'000'000, 0, 1'500'000, 250'000));
+
+        MigrationAnalyzer analyzer(idle_before, topology);
+        REQUIRE(analyzer.analyze().impacts[0].speed_change == 0.0);
+    }
+}
+
 TEST_CASE("MigrationAnalyzer has no timelines without events", "[analysis][MigrationAnalyzer]")
 {
     EventStore store;

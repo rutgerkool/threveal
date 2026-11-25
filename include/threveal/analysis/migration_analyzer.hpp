@@ -66,6 +66,12 @@ struct MigrationImpact
     double ipc_delta;
 
     /**
+     *  Relative change in instructions per second of running time across the migration
+     *  boundary, where 0.25 means 25% faster
+     */
+    double speed_change;
+
+    /**
      *  Change in LLC miss rate across the migration boundary.
      */
     double cache_miss_delta;
