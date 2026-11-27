@@ -114,6 +114,11 @@ struct MigrationTypeStats
     double avg_ipc_delta;
 
     /**
+     *  Average speed change across all migrations of this type.
+     */
+    double avg_speed_change;
+
+    /**
      *  Average LLC miss rate delta across all migrations of this type.
      */
     double avg_cache_miss_delta;
@@ -240,6 +245,11 @@ struct SiblingStats
      *  Average IPC delta across those migrations.
      */
     double avg_ipc_delta;
+
+    /**
+     *  Average speed change across those migrations.
+     */
+    double avg_speed_change;
 };
 
 /**

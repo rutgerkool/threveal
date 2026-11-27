@@ -76,6 +76,7 @@ auto makeResult(std::vector<ThreadStatistics> threads) -> AnalysisResult
         .type = MigrationType::kPToE,
         .count = 12,
         .avg_ipc_delta = -1.0,
+        .avg_speed_change = 0.0,
         .avg_cache_miss_delta = 0.031,
         .avg_branch_miss_delta = 0.0,
         .avg_confidence = 0.84,
@@ -152,12 +153,14 @@ TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output
         .p_core_sibling = SiblingActivity::kIdle,
         .count = 12,
         .avg_ipc_delta = 0.114,
+        .avg_speed_change = 0.0,
     });
     result.sibling_stats.push_back(SiblingStats{
         .type = MigrationType::kEToP,
         .p_core_sibling = SiblingActivity::kBusy,
         .count = 5,
         .avg_ipc_delta = -0.21,
+        .avg_speed_change = 0.0,
     });
     auto report = formatTextReport(result, {}, kDuration);
 

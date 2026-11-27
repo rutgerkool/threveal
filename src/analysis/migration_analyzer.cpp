@@ -177,9 +177,13 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
     {
         for (auto activity : {SiblingActivity::kIdle, SiblingActivity::kBusy})
         {
-            SiblingStats stats{
-                .type = type, .p_core_sibling = activity, .count = 0, .avg_ipc_delta = 0.0};
+            SiblingStats stats{.type = type,
+                               .p_core_sibling = activity,
+                               .count = 0,
+                               .avg_ipc_delta = 0.0,
+                               .avg_speed_change = 0.0};
             double ipc_sum = 0.0;
+            double speed_sum = 0.0;
             for (const auto& impact : impacts)
             {
                 if (impact.type == type && impact.p_core_sibling == activity &&
@@ -187,11 +191,13 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
                 {
                     ++stats.count;
                     ipc_sum += impact.ipc_delta;
+                    speed_sum += impact.speed_change;
                 }
             }
             if (stats.count > 0)
             {
                 stats.avg_ipc_delta = ipc_sum / static_cast<double>(stats.count);
+                stats.avg_speed_change = speed_sum / static_cast<double>(stats.count);
                 result.push_back(stats);
             }
         }
@@ -749,6 +755,7 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
     {
         std::uint32_t count = 0;
         double ipc_sum = 0.0;
+        double speed_sum = 0.0;
         double cache_miss_sum = 0.0;
         double branch_miss_sum = 0.0;
         double confidence_sum = 0.0;
@@ -775,6 +782,7 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
         auto& acc = accumulators.at(idx);
         ++acc.count;
         acc.ipc_sum += impact.ipc_delta;
+        acc.speed_sum += impact.speed_change;
         acc.cache_miss_sum += impact.cache_miss_delta;
         acc.branch_miss_sum += impact.branch_miss_delta;
         acc.confidence_sum += impact.confidence;
@@ -796,6 +804,7 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
             .type = static_cast<core::MigrationType>(i),
             .count = acc.count,
             .avg_ipc_delta = acc.ipc_sum / divisor,
+            .avg_speed_change = acc.speed_sum / divisor,
             .avg_cache_miss_delta = acc.cache_miss_sum / divisor,
             .avg_branch_miss_delta = acc.branch_miss_sum / divisor,
             .avg_confidence = acc.confidence_sum / divisor,

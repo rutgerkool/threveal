@@ -1000,6 +1000,40 @@ TEST_CASE("MigrationAnalyzer measures the speed change in instructions per secon
     }
 }
 
+TEST_CASE("MigrationAnalyzer averages the speed change per type and sibling",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeSmtTopology();
+
+    auto timed =
+        [](std::uint64_t timestamp_ns, std::uint32_t tid, CpuId cpu, std::uint64_t instructions)
+    {
+        auto sample = makePmuSample(timestamp_ns, tid, cpu, instructions, 1'000'000, 0, 1000, 0);
+        sample.running_ns = 500'000;
+        return sample;
+    };
+
+    store.addPmuSample(timed(1'000'000, 42, 4, 1'000'000));
+    store.addPmuSample(timed(2'000'000, 42, 4, 1'000'000));
+    store.addMigration(makeMigration(2'500'000, 42, 4, 0));
+    store.addPmuSample(timed(3'000'000, 42, 0, 3'000'000));
+    store.addPmuSample(timed(4'000'000, 42, 0, 3'000'000));
+    store.addPmuSample(timed(1'000'000, 44, 5, 1'000'000));
+    store.addPmuSample(timed(2'000'000, 44, 5, 1'000'000));
+    store.addMigration(makeMigration(2'500'000, 44, 5, 2));
+    store.addPmuSample(timed(3'000'000, 44, 2, 2'000'000));
+    store.addPmuSample(timed(4'000'000, 44, 2, 2'000'000));
+
+    MigrationAnalyzer analyzer(store, topology);
+    auto result = analyzer.analyze();
+
+    REQUIRE(result.type_stats.size() == 1);
+    REQUIRE(result.type_stats[0].avg_speed_change == Approx(1.5));
+    REQUIRE(result.sibling_stats.size() == 1);
+    REQUIRE(result.sibling_stats[0].avg_speed_change == Approx(1.5));
+}
+
 TEST_CASE("MigrationAnalyzer has no timelines without events", "[analysis][MigrationAnalyzer]")
 {
     EventStore store;
