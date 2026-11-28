@@ -135,6 +135,15 @@ void appendOverview(std::string& out, const analysis::AnalysisResult& result,
                    result.total_migrations, result.correlated_migrations, correlated_percent);
 }
 
+/**
+ *  Formats a relative change as a percentage
+ */
+auto percent(double fraction) -> std::string
+{
+    constexpr double kPercent = 100.0;
+    return fmt::format("{:+.1f}%", fraction * kPercent);
+}
+
 void appendTypeStats(std::string& out, const analysis::AnalysisResult& result)
 {
     if (result.type_stats.empty())
@@ -143,13 +152,14 @@ void appendTypeStats(std::string& out, const analysis::AnalysisResult& result)
     }
 
     out += "\nBy migration type (migrations with performance samples on both sides)\n";
-    fmt::format_to(std::back_inserter(out), "  {:<5} {:>7} {:>12} {:>17} {:>12}\n", "Type", "Count",
-                   "IPC change", "LLC miss change", "Confidence");
+    fmt::format_to(std::back_inserter(out), "  {:<5} {:>7} {:>14} {:>12} {:>17} {:>12}\n", "Type",
+                   "Count", "Speed change", "IPC change", "LLC miss change", "Confidence");
     for (const auto& stats : result.type_stats)
     {
-        fmt::format_to(std::back_inserter(out), "  {:<5} {:>7} {:>+12.3f} {:>+17.3f} {:>12.2f}\n",
-                       core::toString(stats.type), stats.count, stats.avg_ipc_delta,
-                       stats.avg_cache_miss_delta, stats.avg_confidence);
+        fmt::format_to(std::back_inserter(out),
+                       "  {:<5} {:>7} {:>14} {:>+12.3f} {:>+17.3f} {:>12.2f}\n",
+                       core::toString(stats.type), stats.count, percent(stats.avg_speed_change),
+                       stats.avg_ipc_delta, stats.avg_cache_miss_delta, stats.avg_confidence);
     }
 }
 
@@ -178,13 +188,13 @@ void appendSiblingStats(std::string& out, const analysis::AnalysisResult& result
     }
 
     out += "\nBy P-core sibling (P→E and E→P, was the P-core's other hyper-thread busy?)\n";
-    fmt::format_to(std::back_inserter(out), "  {:<5} {:<7} {:>7} {:>12}\n", "Type", "Sibling",
-                   "Count", "IPC change");
+    fmt::format_to(std::back_inserter(out), "  {:<5} {:<7} {:>7} {:>14} {:>12}\n", "Type",
+                   "Sibling", "Count", "Speed change", "IPC change");
     for (const auto& stats : result.sibling_stats)
     {
-        fmt::format_to(std::back_inserter(out), "  {:<5} {:<7} {:>7} {:>+12.3f}\n",
+        fmt::format_to(std::back_inserter(out), "  {:<5} {:<7} {:>7} {:>14} {:>+12.3f}\n",
                        core::toString(stats.type), describe(stats.p_core_sibling), stats.count,
-                       stats.avg_ipc_delta);
+                       percent(stats.avg_speed_change), stats.avg_ipc_delta);
     }
 }
 

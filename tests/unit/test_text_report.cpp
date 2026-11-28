@@ -76,7 +76,7 @@ auto makeResult(std::vector<ThreadStatistics> threads) -> AnalysisResult
         .type = MigrationType::kPToE,
         .count = 12,
         .avg_ipc_delta = -1.0,
-        .avg_speed_change = 0.0,
+        .avg_speed_change = -0.25,
         .avg_cache_miss_delta = 0.031,
         .avg_branch_miss_delta = 0.0,
         .avg_confidence = 0.84,
@@ -142,7 +142,8 @@ TEST_CASE("Text report overview and migration types", "[output][text_report]")
     auto report = formatTextReport(makeResult({makeThread(1, 3, 1)}), {}, kDuration);
 
     REQUIRE(contains(report, "52 recorded, 24 correlated with performance samples (46%)"));
-    REQUIRE(contains(report, "P→E        12       -1.000            +0.031         0.84"));
+    REQUIRE(contains(report,
+                     "P→E        12         -25.0%       -1.000            +0.031         0.84"));
 }
 
 TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output][text_report]")
@@ -153,20 +154,20 @@ TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output
         .p_core_sibling = SiblingActivity::kIdle,
         .count = 12,
         .avg_ipc_delta = 0.114,
-        .avg_speed_change = 0.0,
+        .avg_speed_change = 0.31,
     });
     result.sibling_stats.push_back(SiblingStats{
         .type = MigrationType::kEToP,
         .p_core_sibling = SiblingActivity::kBusy,
         .count = 5,
         .avg_ipc_delta = -0.21,
-        .avg_speed_change = 0.0,
+        .avg_speed_change = -0.125,
     });
     auto report = formatTextReport(result, {}, kDuration);
 
     REQUIRE(contains(report, "By P-core sibling"));
-    REQUIRE(contains(report, "P→E   idle         12       +0.114"));
-    REQUIRE(contains(report, "E→P   busy          5       -0.210"));
+    REQUIRE(contains(report, "P→E   idle         12         +31.0%       +0.114"));
+    REQUIRE(contains(report, "E→P   busy          5         -12.5%       -0.210"));
     REQUIRE(report.find("By P-core sibling") > report.find("By migration type"));
 }
 
