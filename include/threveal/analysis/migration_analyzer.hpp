@@ -53,44 +53,44 @@ struct MigrationImpact
     /**
      *  The migration event that was analyzed.
      */
-    core::MigrationEvent event;
+    core::MigrationEvent event{};
 
     /**
      *  Classification of this migration by source and destination core types.
      */
-    core::MigrationType type;
+    core::MigrationType type{};
 
     /**
      *  Change in Instructions Per Cycle across the migration boundary.
      */
-    double ipc_delta;
+    double ipc_delta{};
 
     /**
      *  Relative change in instructions per second of running time across the migration
      *  boundary, where 0.25 means 25% faster
      */
-    double speed_change;
+    double speed_change{};
 
     /**
      *  Change in LLC miss rate across the migration boundary.
      */
-    double cache_miss_delta;
+    double cache_miss_delta{};
 
     /**
      *  Change in branch miss rate across the migration boundary.
      */
-    double branch_miss_delta;
+    double branch_miss_delta{};
 
     /**
      *  Confidence score for this impact measurement (0.0 to 1.0).
      */
-    double confidence;
+    double confidence{};
 
     /**
      *  Whether the P-core's sibling ran another thread of the process, for migrations
      *  between a P-core and an E-core.
      */
-    SiblingActivity p_core_sibling;
+    SiblingActivity p_core_sibling{};
 };
 
 /**
@@ -101,37 +101,37 @@ struct MigrationTypeStats
     /**
      *  The migration type these statistics describe.
      */
-    core::MigrationType type;
+    core::MigrationType type{};
 
     /**
      *  Total number of migrations of this type.
      */
-    std::uint32_t count;
+    std::uint32_t count{};
 
     /**
      *  Average IPC delta across all migrations of this type.
      */
-    double avg_ipc_delta;
+    double avg_ipc_delta{};
 
     /**
      *  Average speed change across all migrations of this type.
      */
-    double avg_speed_change;
+    double avg_speed_change{};
 
     /**
      *  Average LLC miss rate delta across all migrations of this type.
      */
-    double avg_cache_miss_delta;
+    double avg_cache_miss_delta{};
 
     /**
      *  Average branch miss rate delta across all migrations of this type.
      */
-    double avg_branch_miss_delta;
+    double avg_branch_miss_delta{};
 
     /**
      *  Average confidence score across all migrations of this type.
      */
-    double avg_confidence;
+    double avg_confidence{};
 };
 
 /**
@@ -229,27 +229,27 @@ struct SiblingStats
     /**
      *  The migration type, P to E or E to P.
      */
-    core::MigrationType type;
+    core::MigrationType type{};
 
     /**
      *  Whether the P-core's sibling was idle or busy.
      */
-    SiblingActivity p_core_sibling;
+    SiblingActivity p_core_sibling{};
 
     /**
      *  Number of migrations measured with enough confidence.
      */
-    std::uint32_t count;
+    std::uint32_t count{};
 
     /**
      *  Average IPC delta across those migrations.
      */
-    double avg_ipc_delta;
+    double avg_ipc_delta{};
 
     /**
      *  Average speed change across those migrations.
      */
-    double avg_speed_change;
+    double avg_speed_change{};
 };
 
 /**
