@@ -983,10 +983,10 @@ TEST_CASE("MigrationAnalyzer measures the speed change in instructions per secon
         const auto& impact = result.impacts[0];
 
         REQUIRE(impact.ipc_delta == Approx(0.5));
-        REQUIRE(impact.speed_change == Approx((6e9 / 2e9) - 1.0));
+        REQUIRE(impact.speed_change.value() == Approx((6e9 / 2e9) - 1.0));
     }
 
-    SECTION("no change can be measured when the thread did not run before")
+    SECTION("the change is unknown when the thread did not run before")
     {
         EventStore idle_before;
         idle_before.addPmuSample(timed(1'000'000, 12, 0, 0));
@@ -996,7 +996,7 @@ TEST_CASE("MigrationAnalyzer measures the speed change in instructions per secon
         idle_before.addPmuSample(timed(4'000'000, 0, 1'500'000, 250'000));
 
         MigrationAnalyzer analyzer(idle_before, topology);
-        REQUIRE(analyzer.analyze().impacts[0].speed_change == 0.0);
+        REQUIRE_FALSE(analyzer.analyze().impacts[0].speed_change.has_value());
     }
 }
 
@@ -1029,9 +1029,22 @@ TEST_CASE("MigrationAnalyzer averages the speed change per type and sibling",
     auto result = analyzer.analyze();
 
     REQUIRE(result.type_stats.size() == 1);
-    REQUIRE(result.type_stats[0].avg_speed_change == Approx(1.5));
+    REQUIRE(result.type_stats[0].avg_speed_change.value() == Approx(1.5));
     REQUIRE(result.sibling_stats.size() == 1);
-    REQUIRE(result.sibling_stats[0].avg_speed_change == Approx(1.5));
+    REQUIRE(result.sibling_stats[0].avg_speed_change.value() == Approx(1.5));
+
+    SECTION("migrations with an unknown speed change are left out of the average")
+    {
+        store.addPmuSample(makePmuSample(11'000'000, 46, 4, 0, 0, 0, 0, 0));
+        store.addMigration(makeMigration(11'500'000, 46, 4, 0));
+        store.addPmuSample(timed(12'000'000, 46, 0, 3'000'000));
+        store.addPmuSample(timed(13'000'000, 46, 0, 3'000'000));
+
+        auto with_unknown = MigrationAnalyzer(store, topology).analyze();
+        REQUIRE(with_unknown.type_stats[0].count == 3);
+        REQUIRE(with_unknown.type_stats[0].avg_speed_change.value() == Approx(1.5));
+        REQUIRE(with_unknown.sibling_stats[0].avg_speed_change.value() == Approx(1.5));
+    }
 }
 
 TEST_CASE("MigrationAnalyzer has no timelines without events", "[analysis][MigrationAnalyzer]")

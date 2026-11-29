@@ -69,7 +69,7 @@ struct MigrationImpact
      *  Relative change in instructions per second of running time across the migration
      *  boundary, where 0.25 means 25% faster
      */
-    double speed_change{};
+    std::optional<double> speed_change;
 
     /**
      *  Change in LLC miss rate across the migration boundary.
@@ -116,7 +116,7 @@ struct MigrationTypeStats
     /**
      *  Average speed change across all migrations of this type.
      */
-    double avg_speed_change{};
+    std::optional<double> avg_speed_change;
 
     /**
      *  Average LLC miss rate delta across all migrations of this type.
@@ -249,7 +249,7 @@ struct SiblingStats
     /**
      *  Average speed change across those migrations.
      */
-    double avg_speed_change{};
+    std::optional<double> avg_speed_change;
 };
 
 /**

@@ -47,7 +47,7 @@ namespace
         .event = migration,
         .type = type,
         .ipc_delta = 0.0,
-        .speed_change = 0.0,
+        .speed_change = std::nullopt,
         .cache_miss_delta = 0.0,
         .branch_miss_delta = 0.0,
         .confidence = 0.0,
@@ -181,9 +181,10 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
                                .p_core_sibling = activity,
                                .count = 0,
                                .avg_ipc_delta = 0.0,
-                               .avg_speed_change = 0.0};
+                               .avg_speed_change = std::nullopt};
             double ipc_sum = 0.0;
             double speed_sum = 0.0;
+            std::uint32_t speed_count = 0;
             for (const auto& impact : impacts)
             {
                 if (impact.type == type && impact.p_core_sibling == activity &&
@@ -191,13 +192,20 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
                 {
                     ++stats.count;
                     ipc_sum += impact.ipc_delta;
-                    speed_sum += impact.speed_change;
+                    if (impact.speed_change)
+                    {
+                        speed_sum += *impact.speed_change;
+                        ++speed_count;
+                    }
                 }
             }
             if (stats.count > 0)
             {
                 stats.avg_ipc_delta = ipc_sum / static_cast<double>(stats.count);
-                stats.avg_speed_change = speed_sum / static_cast<double>(stats.count);
+                if (speed_count > 0)
+                {
+                    stats.avg_speed_change = speed_sum / static_cast<double>(speed_count);
+                }
                 result.push_back(stats);
             }
         }
@@ -701,9 +709,12 @@ auto MigrationAnalyzer::computeImpact(
 
     // Compute performance deltas across the migration boundary
     double ipc_delta = after->totals.ipc() - before->totals.ipc();
+    std::optional<double> speed_change;
     double speed_before = before->totals.instructionsPerSecond();
-    double speed_change =
-        (speed_before > 0.0) ? (after->totals.instructionsPerSecond() / speed_before) - 1.0 : 0.0;
+    if (speed_before > 0.0 && after->totals.running_ns > 0)
+    {
+        speed_change = (after->totals.instructionsPerSecond() / speed_before) - 1.0;
+    }
     double cache_miss_delta = after->totals.llcMissRate() - before->totals.llcMissRate();
     double branch_miss_delta = after->totals.branchMissRate() - before->totals.branchMissRate();
 
@@ -756,6 +767,7 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
         std::uint32_t count = 0;
         double ipc_sum = 0.0;
         double speed_sum = 0.0;
+        std::uint32_t speed_count = 0;
         double cache_miss_sum = 0.0;
         double branch_miss_sum = 0.0;
         double confidence_sum = 0.0;
@@ -782,7 +794,11 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
         auto& acc = accumulators.at(idx);
         ++acc.count;
         acc.ipc_sum += impact.ipc_delta;
-        acc.speed_sum += impact.speed_change;
+        if (impact.speed_change)
+        {
+            acc.speed_sum += *impact.speed_change;
+            ++acc.speed_count;
+        }
         acc.cache_miss_sum += impact.cache_miss_delta;
         acc.branch_miss_sum += impact.branch_miss_delta;
         acc.confidence_sum += impact.confidence;
@@ -804,7 +820,10 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
             .type = static_cast<core::MigrationType>(i),
             .count = acc.count,
             .avg_ipc_delta = acc.ipc_sum / divisor,
-            .avg_speed_change = acc.speed_sum / divisor,
+            .avg_speed_change =
+                (acc.speed_count > 0)
+                    ? std::optional(acc.speed_sum / static_cast<double>(acc.speed_count))
+                    : std::nullopt,
             .avg_cache_miss_delta = acc.cache_miss_sum / divisor,
             .avg_branch_miss_delta = acc.branch_miss_sum / divisor,
             .avg_confidence = acc.confidence_sum / divisor,

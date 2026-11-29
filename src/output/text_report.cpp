@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <fmt/format.h>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -138,10 +139,14 @@ void appendOverview(std::string& out, const analysis::AnalysisResult& result,
 /**
  *  Formats a relative change as a percentage
  */
-auto percent(double fraction) -> std::string
+auto percent(std::optional<double> fraction) -> std::string
 {
     constexpr double kPercent = 100.0;
-    return fmt::format("{:+.1f}%", fraction * kPercent);
+    if (!fraction)
+    {
+        return "-";
+    }
+    return fmt::format("{:+.1f}%", *fraction * kPercent);
 }
 
 void appendTypeStats(std::string& out, const analysis::AnalysisResult& result)
