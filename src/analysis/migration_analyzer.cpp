@@ -166,6 +166,36 @@ auto siblingActivity(std::span<const core::PmuSample> samples, std::uint64_t sta
 }
 
 /**
+ *  Averages speed changes as the geometric mean of their speed ratios, so that twice as fast
+ *  and half as fast cancel out.
+ */
+class SpeedChangeMean
+{
+  public:
+    void add(std::optional<double> change) noexcept
+    {
+        if (change)
+        {
+            log_ratio_sum_ += std::log1p(*change);
+            ++count_;
+        }
+    }
+
+    [[nodiscard]] auto value() const noexcept -> std::optional<double>
+    {
+        if (count_ == 0)
+        {
+            return std::nullopt;
+        }
+        return std::expm1(log_ratio_sum_ / static_cast<double>(count_));
+    }
+
+  private:
+    double log_ratio_sum_ = 0.0;
+    std::uint32_t count_ = 0;
+};
+
+/**
  * Aggregates the IPC changes of P to E and E to P migrations by the activity of the P-core's
  * sibling
  */
@@ -183,8 +213,7 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
                                .avg_ipc_delta = 0.0,
                                .avg_speed_change = std::nullopt};
             double ipc_sum = 0.0;
-            double speed_sum = 0.0;
-            std::uint32_t speed_count = 0;
+            SpeedChangeMean speed;
             for (const auto& impact : impacts)
             {
                 if (impact.type == type && impact.p_core_sibling == activity &&
@@ -192,20 +221,13 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
                 {
                     ++stats.count;
                     ipc_sum += impact.ipc_delta;
-                    if (impact.speed_change)
-                    {
-                        speed_sum += *impact.speed_change;
-                        ++speed_count;
-                    }
+                    speed.add(impact.speed_change);
                 }
             }
             if (stats.count > 0)
             {
                 stats.avg_ipc_delta = ipc_sum / static_cast<double>(stats.count);
-                if (speed_count > 0)
-                {
-                    stats.avg_speed_change = speed_sum / static_cast<double>(speed_count);
-                }
+                stats.avg_speed_change = speed.value();
                 result.push_back(stats);
             }
         }
@@ -711,9 +733,10 @@ auto MigrationAnalyzer::computeImpact(
     double ipc_delta = after->totals.ipc() - before->totals.ipc();
     std::optional<double> speed_change;
     double speed_before = before->totals.instructionsPerSecond();
-    if (speed_before > 0.0 && after->totals.running_ns > 0)
+    double speed_after = after->totals.instructionsPerSecond();
+    if (speed_before > 0.0 && speed_after > 0.0)
     {
-        speed_change = (after->totals.instructionsPerSecond() / speed_before) - 1.0;
+        speed_change = (speed_after / speed_before) - 1.0;
     }
     double cache_miss_delta = after->totals.llcMissRate() - before->totals.llcMissRate();
     double branch_miss_delta = after->totals.branchMissRate() - before->totals.branchMissRate();
@@ -766,8 +789,7 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
     {
         std::uint32_t count = 0;
         double ipc_sum = 0.0;
-        double speed_sum = 0.0;
-        std::uint32_t speed_count = 0;
+        SpeedChangeMean speed;
         double cache_miss_sum = 0.0;
         double branch_miss_sum = 0.0;
         double confidence_sum = 0.0;
@@ -794,11 +816,7 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
         auto& acc = accumulators.at(idx);
         ++acc.count;
         acc.ipc_sum += impact.ipc_delta;
-        if (impact.speed_change)
-        {
-            acc.speed_sum += *impact.speed_change;
-            ++acc.speed_count;
-        }
+        acc.speed.add(impact.speed_change);
         acc.cache_miss_sum += impact.cache_miss_delta;
         acc.branch_miss_sum += impact.branch_miss_delta;
         acc.confidence_sum += impact.confidence;
@@ -820,10 +838,7 @@ auto MigrationAnalyzer::aggregateByType(const std::vector<MigrationImpact>& impa
             .type = static_cast<core::MigrationType>(i),
             .count = acc.count,
             .avg_ipc_delta = acc.ipc_sum / divisor,
-            .avg_speed_change =
-                (acc.speed_count > 0)
-                    ? std::optional(acc.speed_sum / static_cast<double>(acc.speed_count))
-                    : std::nullopt,
+            .avg_speed_change = acc.speed.value(),
             .avg_cache_miss_delta = acc.cache_miss_sum / divisor,
             .avg_branch_miss_delta = acc.branch_miss_sum / divisor,
             .avg_confidence = acc.confidence_sum / divisor,

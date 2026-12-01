@@ -1029,9 +1029,11 @@ TEST_CASE("MigrationAnalyzer averages the speed change per type and sibling",
     auto result = analyzer.analyze();
 
     REQUIRE(result.type_stats.size() == 1);
-    REQUIRE(result.type_stats[0].avg_speed_change.value() == Approx(1.5));
+
+    auto expected = std::sqrt(3.0 * 2.0) - 1.0;
+    REQUIRE(result.type_stats[0].avg_speed_change.value() == Approx(expected));
     REQUIRE(result.sibling_stats.size() == 1);
-    REQUIRE(result.sibling_stats[0].avg_speed_change.value() == Approx(1.5));
+    REQUIRE(result.sibling_stats[0].avg_speed_change.value() == Approx(expected));
 
     SECTION("migrations with an unknown speed change are left out of the average")
     {
@@ -1042,8 +1044,61 @@ TEST_CASE("MigrationAnalyzer averages the speed change per type and sibling",
 
         auto with_unknown = MigrationAnalyzer(store, topology).analyze();
         REQUIRE(with_unknown.type_stats[0].count == 3);
-        REQUIRE(with_unknown.type_stats[0].avg_speed_change.value() == Approx(1.5));
-        REQUIRE(with_unknown.sibling_stats[0].avg_speed_change.value() == Approx(1.5));
+        REQUIRE(with_unknown.type_stats[0].avg_speed_change.value() == Approx(expected));
+        REQUIRE(with_unknown.sibling_stats[0].avg_speed_change.value() == Approx(expected));
+    }
+}
+
+TEST_CASE("MigrationAnalyzer averages speed changes as a geometric mean",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeTestTopology();
+
+    auto timed =
+        [](std::uint64_t timestamp_ns, std::uint32_t tid, CpuId cpu, std::uint64_t instructions)
+    {
+        auto sample = makePmuSample(timestamp_ns, tid, cpu, instructions, 1'000'000, 0, 1000, 0);
+        sample.running_ns = 500'000;
+        return sample;
+    };
+
+    store.addPmuSample(timed(1'000'000, 42, 12, 1'000'000));
+    store.addPmuSample(timed(2'000'000, 42, 12, 1'000'000));
+    store.addMigration(makeMigration(2'500'000, 42, 12, 0));
+    store.addPmuSample(timed(3'000'000, 42, 0, 2'000'000));
+    store.addPmuSample(timed(4'000'000, 42, 0, 2'000'000));
+
+    SECTION("twice as fast and half as fast cancel out")
+    {
+        store.addPmuSample(timed(1'000'000, 44, 13, 2'000'000));
+        store.addPmuSample(timed(2'000'000, 44, 13, 2'000'000));
+        store.addMigration(makeMigration(2'500'000, 44, 13, 1));
+        store.addPmuSample(timed(3'000'000, 44, 1, 1'000'000));
+        store.addPmuSample(timed(4'000'000, 44, 1, 1'000'000));
+
+        auto result = MigrationAnalyzer(store, topology).analyze();
+        REQUIRE(result.type_stats[0].count == 2);
+        REQUIRE(result.type_stats[0].avg_speed_change.value() == Approx(0.0).margin(1e-12));
+    }
+
+    SECTION("a thread that does no work after a migration has no known speed change")
+    {
+        store.addPmuSample(timed(1'000'000, 44, 13, 2'000'000));
+        store.addPmuSample(timed(2'000'000, 44, 13, 2'000'000));
+        store.addMigration(makeMigration(2'500'000, 44, 13, 1));
+        store.addPmuSample(timed(3'000'000, 44, 1, 0));
+        store.addPmuSample(timed(4'000'000, 44, 1, 0));
+
+        auto result = MigrationAnalyzer(store, topology).analyze();
+        auto idle_after = std::ranges::find_if(result.impacts,
+                                               [](const auto& impact)
+                                               {
+                                                   return impact.event.tid == 44;
+                                               });
+        REQUIRE(idle_after != result.impacts.end());
+        REQUIRE_FALSE(idle_after->speed_change.has_value());
+        REQUIRE(result.type_stats[0].avg_speed_change.value() == Approx(1.0));
     }
 }
 
