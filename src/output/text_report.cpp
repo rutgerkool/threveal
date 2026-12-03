@@ -149,6 +149,27 @@ auto percent(std::optional<double> fraction) -> std::string
     return fmt::format("{:+.1f}%", *fraction * kPercent);
 }
 
+/**
+ *  Formats a migration count, marked with an asterisk when it is too small to compare.
+ */
+auto countCell(std::uint32_t count) -> std::string
+{
+    return (count < kMinComparedMigrations) ? fmt::format("{}*", count) : fmt::format("{}", count);
+}
+
+/**
+ *  Explains the asterisk below a table, if any of its counts has one.
+ */
+void appendFewNote(std::string& out, bool any_too_few)
+{
+    if (any_too_few)
+    {
+        fmt::format_to(std::back_inserter(out),
+                       "  * Fewer than {} migrations, too few to compare.\n",
+                       kMinComparedMigrations);
+    }
+}
+
 void appendTypeStats(std::string& out, const analysis::AnalysisResult& result)
 {
     if (result.type_stats.empty())
@@ -161,11 +182,16 @@ void appendTypeStats(std::string& out, const analysis::AnalysisResult& result)
                    "Count", "Speed change", "IPC change", "LLC miss change", "Confidence");
     for (const auto& stats : result.type_stats)
     {
-        fmt::format_to(std::back_inserter(out),
-                       "  {:<5} {:>7} {:>14} {:>+12.3f} {:>+17.3f} {:>12.2f}\n",
-                       core::toString(stats.type), stats.count, percent(stats.avg_speed_change),
-                       stats.avg_ipc_delta, stats.avg_cache_miss_delta, stats.avg_confidence);
+        fmt::format_to(
+            std::back_inserter(out), "  {:<5} {:>7} {:>14} {:>+12.3f} {:>+17.3f} {:>12.2f}\n",
+            core::toString(stats.type), countCell(stats.count), percent(stats.avg_speed_change),
+            stats.avg_ipc_delta, stats.avg_cache_miss_delta, stats.avg_confidence);
     }
+    appendFewNote(out, std::ranges::any_of(result.type_stats,
+                                           [](const auto& stats)
+                                           {
+                                               return stats.count < kMinComparedMigrations;
+                                           }));
 }
 
 /**
@@ -198,9 +224,15 @@ void appendSiblingStats(std::string& out, const analysis::AnalysisResult& result
     for (const auto& stats : result.sibling_stats)
     {
         fmt::format_to(std::back_inserter(out), "  {:<5} {:<7} {:>7} {:>14} {:>+12.3f}\n",
-                       core::toString(stats.type), describe(stats.p_core_sibling), stats.count,
-                       percent(stats.avg_speed_change), stats.avg_ipc_delta);
+                       core::toString(stats.type), describe(stats.p_core_sibling),
+                       countCell(stats.count), percent(stats.avg_speed_change),
+                       stats.avg_ipc_delta);
     }
+    appendFewNote(out, std::ranges::any_of(result.sibling_stats,
+                                           [](const auto& stats)
+                                           {
+                                               return stats.count < kMinComparedMigrations;
+                                           }));
 }
 
 void appendThreads(std::string& out, const analysis::AnalysisResult& result)

@@ -145,6 +145,7 @@ TEST_CASE("Text report overview and migration types", "[output][text_report]")
     REQUIRE(contains(report, "52 recorded, 24 correlated with performance samples (46%)"));
     REQUIRE(contains(report,
                      "P→E        12         -25.0%       -1.000            +0.031         0.84"));
+    REQUIRE_FALSE(contains(report, "too few to compare"));
 }
 
 TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output][text_report]")
@@ -176,7 +177,8 @@ TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output
     REQUIRE(contains(report, "By P-core sibling"));
     REQUIRE(contains(report, "P→E   idle         12         +31.0%       +0.114"));
     REQUIRE(contains(report, "E→P   busy          5         -12.5%       -0.210"));
-    REQUIRE(contains(report, "E→P   idle          3              -       +0.050"));
+    REQUIRE(contains(report, "E→P   idle         3*              -       +0.050"));
+    REQUIRE(contains(report, "  * Fewer than 5 migrations, too few to compare."));
     REQUIRE(report.find("By P-core sibling") > report.find("By migration type"));
 }
 

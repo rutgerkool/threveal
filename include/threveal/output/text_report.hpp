@@ -25,6 +25,11 @@ namespace threveal::output
 inline constexpr std::size_t kMaxReportedThreads = 20;
 
 /**
+ *  Fewest migrations in a group for the report to treat its averages as comparable.
+ */
+inline constexpr std::uint32_t kMinComparedMigrations = 5;
+
+/**
  *  Formats an analysis as a plain-text report.
  *
  *  @param      result           The analysis of a recording.
