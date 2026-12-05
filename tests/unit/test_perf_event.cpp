@@ -20,6 +20,7 @@
 #include <vector>
 
 using threveal::collection::corePmuTypesFor;
+using threveal::collection::CountedCode;
 using threveal::collection::detectCorePmuTypes;
 using threveal::collection::kDefaultPmuType;
 using threveal::collection::makeEventAttr;
@@ -154,6 +155,24 @@ TEST_CASE("makeEventAttr counts the last-level cache with the architectural even
     REQUIRE(references.config == PERF_COUNT_HW_CACHE_REFERENCES);
     REQUIRE(misses.type == PERF_TYPE_HARDWARE);
     REQUIRE(misses.config == PERF_COUNT_HW_CACHE_MISSES);
+}
+
+TEST_CASE("makeEventAttr counts the kernel only when asked", "[collection][perf_event]")
+{
+    SECTION("user code by default")
+    {
+        auto attr = makeEventAttr(PmuEventType::kInstructions);
+        REQUIRE(attr.exclude_kernel == 1);
+        REQUIRE(attr.exclude_hv == 1);
+    }
+
+    SECTION("user and kernel code")
+    {
+        auto attr = makeEventAttr(PmuEventType::kInstructions, kDefaultPmuType,
+                                  CountedCode::kUserAndKernel);
+        REQUIRE(attr.exclude_kernel == 0);
+        REQUIRE(attr.exclude_hv == 1);
+    }
 }
 
 TEST_CASE("makeEventAttr encodes the PMU type in the upper config bits", "[collection][perf_event]")

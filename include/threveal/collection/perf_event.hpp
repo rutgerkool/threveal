@@ -108,14 +108,31 @@ enum class PmuEventType : std::uint8_t
                                  unsigned long flags) -> int;
 
 /**
+ *  The code a counter counts.
+ */
+enum class CountedCode : std::uint8_t
+{
+    /**
+     *  User-space code only, which any user may count for their own threads.
+     */
+    kUser = 0,
+
+    /**
+     *  User-space and kernel code, which needs root or a low perf_event_paranoid setting.
+     */
+    kUserAndKernel = 1,
+};
+
+/**
  *  Creates a perf_event_attr for the given PmuEventType.
  *
  *  @param      event     The PMU event type to configure.
  *  @param      pmu_type  The PMU that should count the event.
+ *  @param      code      The code to count.
  *  @return     Configured perf_event_attr structure for the requested event.
  */
-[[nodiscard]] auto makeEventAttr(PmuEventType event, std::uint32_t pmu_type = kDefaultPmuType)
-    -> perf_event_attr;
+[[nodiscard]] auto makeEventAttr(PmuEventType event, std::uint32_t pmu_type = kDefaultPmuType,
+                                 CountedCode code = CountedCode::kUser) -> perf_event_attr;
 
 /**
  *  Maps errno values from perf_event_open() to PmuError.

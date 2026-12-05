@@ -48,9 +48,11 @@ constexpr auto encodePmuType(std::uint32_t pmu_type) noexcept -> std::uint64_t
  *
  *  @param      config    The PERF_COUNT_HW_* constant for the desired event.
  *  @param      pmu_type  The PMU that should count the event.
+ *  @param      code      The code to count.
  *  @return     Configured perf_event_attr structure ready for perf_event_open().
  */
-auto makeHardwareEventAttr(std::uint64_t config, std::uint32_t pmu_type) -> perf_event_attr
+auto makeHardwareEventAttr(std::uint64_t config, std::uint32_t pmu_type, CountedCode code)
+    -> perf_event_attr
 {
     perf_event_attr attr{};
 
@@ -68,8 +70,8 @@ auto makeHardwareEventAttr(std::uint64_t config, std::uint32_t pmu_type) -> perf
     // Start disabled so caller can set up multiple counters before enabling
     attr.disabled = 1;
 
-    // Exclude kernel and hypervisor to avoid needing elevated privileges
-    attr.exclude_kernel = 1;
+    // Counting the kernel needs elevated privileges, so it is only done when asked for
+    attr.exclude_kernel = (code == CountedCode::kUser) ? 1 : 0;
     attr.exclude_hv = 1;
 
     return attr;
@@ -100,38 +102,38 @@ auto perfEventOpen(perf_event_attr* attr, pid_t pid, int cpu, int group_fd, unsi
     return static_cast<int>(syscall(SYS_perf_event_open, attr, pid, cpu, group_fd, flags));
 }
 
-auto makeEventAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_attr
+auto makeEventAttr(PmuEventType event, std::uint32_t pmu_type, CountedCode code) -> perf_event_attr
 {
     switch (event)
     {
         case PmuEventType::kCycles:
 
             // Total CPU cycles elapsed
-            return makeHardwareEventAttr(PERF_COUNT_HW_CPU_CYCLES, pmu_type);
+            return makeHardwareEventAttr(PERF_COUNT_HW_CPU_CYCLES, pmu_type, code);
 
         case PmuEventType::kInstructions:
 
             // Retired instructions
-            return makeHardwareEventAttr(PERF_COUNT_HW_INSTRUCTIONS, pmu_type);
+            return makeHardwareEventAttr(PERF_COUNT_HW_INSTRUCTIONS, pmu_type, code);
 
         case PmuEventType::kBranchMisses:
 
             // Branch predictions that were incorrect
-            return makeHardwareEventAttr(PERF_COUNT_HW_BRANCH_MISSES, pmu_type);
+            return makeHardwareEventAttr(PERF_COUNT_HW_BRANCH_MISSES, pmu_type, code);
 
         case PmuEventType::kLlcReferences:
 
             // Last-level cache references
-            return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_REFERENCES, pmu_type);
+            return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_REFERENCES, pmu_type, code);
 
         case PmuEventType::kLlcMisses:
 
             // Last-level cache misses
-            return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_MISSES, pmu_type);
+            return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_MISSES, pmu_type, code);
     }
 
     // Unreachable if all enum cases handled, but provides safe fallback
-    return makeHardwareEventAttr(PERF_COUNT_HW_CPU_CYCLES, pmu_type);
+    return makeHardwareEventAttr(PERF_COUNT_HW_CPU_CYCLES, pmu_type, code);
 }
 
 auto errnoToPmuError(int err) noexcept -> core::PmuError
