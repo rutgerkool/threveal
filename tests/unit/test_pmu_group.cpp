@@ -17,11 +17,14 @@
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cstdint>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <utility>
 
 #include "pmu_test_support.hpp"
 
 using Catch::Matchers::WithinRel;
+using threveal::collection::CountedCode;
 using threveal::collection::PmuGroup;
 using threveal::collection::PmuGroupReading;
 using threveal::core::CpuId;
@@ -292,6 +295,38 @@ TEST_CASE("PmuGroup read returns values", "[collection][PmuGroup]")
     REQUIRE(reading->cycles > 0);
     REQUIRE(reading->instructions > 0);
     REQUIRE(reading->running_ns > 0);
+}
+
+TEST_CASE("PmuGroup counts kernel code only when asked", "[collection][PmuGroup]")
+{
+    if (!hasPmuAccess())
+    {
+        SKIP("PMU access not permitted (perf_event_paranoid > 1)");
+    }
+
+    auto instructionsForSystemCalls = [](CountedCode code) -> std::uint64_t
+    {
+        auto group = PmuGroup::create(0, -1, code);
+        if (!group && group.error() == PmuError::kPermissionDenied)
+        {
+            SKIP("Counting kernel code needs root or a lower perf_event_paranoid");
+        }
+        REQUIRE(group.has_value());
+        REQUIRE(group->enable().has_value());
+        for (int i = 0; i < 20'000; ++i)
+        {
+            (void)::syscall(SYS_getppid);
+        }
+        REQUIRE(group->disable().has_value());
+        auto reading = group->read();
+        REQUIRE(reading.has_value());
+        return reading->instructions;
+    };
+
+    auto user = instructionsForSystemCalls(CountedCode::kUser);
+    auto user_and_kernel = instructionsForSystemCalls(CountedCode::kUserAndKernel);
+
+    REQUIRE(user_and_kernel > 2 * user);
 }
 
 TEST_CASE("PmuGroup counts on both core types of a hybrid CPU", "[collection][PmuGroup]")

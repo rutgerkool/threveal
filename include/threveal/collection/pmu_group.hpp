@@ -116,11 +116,13 @@ class PmuGroup
     /**
      *  Creates a new PMU counter group for the specified target.
      *
-     *  @param      tid  Thread ID to monitor (0 for calling thread).
-     *  @param      cpu  CPU to monitor (-1 for any CPU the thread runs on).
+     *  @param      tid   Thread ID to monitor (0 for calling thread).
+     *  @param      cpu   CPU to monitor (-1 for any CPU the thread runs on).
+     *  @param      code  The code to count.
      *  @return     A PmuGroup on success, or PmuError on failure.
      */
-    [[nodiscard]] static auto create(pid_t tid = 0, int cpu = -1)
+    [[nodiscard]] static auto create(pid_t tid = 0, int cpu = -1,
+                                     CountedCode code = CountedCode::kUser)
         -> std::expected<PmuGroup, core::PmuError>;
 
     /**

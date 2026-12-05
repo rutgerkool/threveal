@@ -51,9 +51,9 @@ constexpr std::array<PmuEventType, PmuGroup::kCounterCount> kGroupEvents{
 /**
  *  Creates the attributes for the group leader, which reads all members at once.
  */
-auto makeLeaderAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_attr
+auto makeLeaderAttr(PmuEventType event, std::uint32_t pmu_type, CountedCode code) -> perf_event_attr
 {
-    auto attr = makeEventAttr(event, pmu_type);
+    auto attr = makeEventAttr(event, pmu_type, code);
     attr.read_format = PERF_FORMAT_GROUP | PERF_FORMAT_TOTAL_TIME_RUNNING;
     return attr;
 }
@@ -61,9 +61,9 @@ auto makeLeaderAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_at
 /**
  *  Creates the attributes for a group member, which follows the leader's enable state.
  */
-auto makeMemberAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_attr
+auto makeMemberAttr(PmuEventType event, std::uint32_t pmu_type, CountedCode code) -> perf_event_attr
 {
-    auto attr = makeEventAttr(event, pmu_type);
+    auto attr = makeEventAttr(event, pmu_type, code);
     attr.disabled = 0;
     return attr;
 }
@@ -75,16 +75,18 @@ auto makeMemberAttr(PmuEventType event, std::uint32_t pmu_type) -> perf_event_at
  *  @param      tid       Thread ID to monitor.
  *  @param      cpu       CPU to monitor, or -1 for any CPU.
  *  @param      pmu_type  The PMU that should count the events.
+ *  @param      code      The code to count.
  *  @return     Success or PmuError on failure.
  */
 auto openGroup(std::array<int, PmuGroup::kCounterCount>& fds, pid_t tid, int cpu,
-               std::uint32_t pmu_type) -> std::expected<void, core::PmuError>
+               std::uint32_t pmu_type, CountedCode code) -> std::expected<void, core::PmuError>
 {
     for (std::size_t i = 0; i < fds.size(); ++i)
     {
         bool is_leader = (i == 0);
         auto event = kGroupEvents.at(i);
-        auto attr = is_leader ? makeLeaderAttr(event, pmu_type) : makeMemberAttr(event, pmu_type);
+        auto attr = is_leader ? makeLeaderAttr(event, pmu_type, code)
+                              : makeMemberAttr(event, pmu_type, code);
         int group_fd = is_leader ? -1 : fds[kCycles];
 
         fds.at(i) = perfEventOpen(&attr, tid, cpu, group_fd, 0);
@@ -180,7 +182,8 @@ void PmuGroup::closeAll() noexcept
     }
 }
 
-auto PmuGroup::create(pid_t tid, int cpu) -> std::expected<PmuGroup, core::PmuError>
+auto PmuGroup::create(pid_t tid, int cpu, CountedCode code)
+    -> std::expected<PmuGroup, core::PmuError>
 {
     auto pmu_types = corePmuTypesFor(cpu);
 
@@ -189,7 +192,7 @@ auto PmuGroup::create(pid_t tid, int cpu) -> std::expected<PmuGroup, core::PmuEr
 
     for (std::size_t i = 0; i < pmu_types.size(); ++i)
     {
-        auto opened = openGroup(group.groups_.at(i), tid, cpu, pmu_types[i]);
+        auto opened = openGroup(group.groups_.at(i), tid, cpu, pmu_types[i], code);
         if (!opened)
         {
             return std::unexpected(opened.error());

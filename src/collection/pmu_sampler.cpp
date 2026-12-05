@@ -99,8 +99,8 @@ auto PmuSampler::operator=(PmuSampler&& other) noexcept -> PmuSampler&
     return *this;
 }
 
-auto PmuSampler::create(pid_t tid, SampleCallback callback, std::chrono::microseconds interval)
-    -> std::expected<PmuSampler, core::PmuError>
+auto PmuSampler::create(pid_t tid, SampleCallback callback, std::chrono::microseconds interval,
+                        CountedCode code) -> std::expected<PmuSampler, core::PmuError>
 {
     if (!callback)
     {
@@ -117,7 +117,7 @@ auto PmuSampler::create(pid_t tid, SampleCallback callback, std::chrono::microse
     pid_t target_tid = (tid == 0) ? gettid() : tid;
 
     // Create PMU counter group for the target thread
-    auto group = PmuGroup::create(target_tid);
+    auto group = PmuGroup::create(target_tid, -1, code);
     if (!group)
     {
         return std::unexpected(group.error());

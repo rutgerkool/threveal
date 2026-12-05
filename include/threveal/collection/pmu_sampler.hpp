@@ -53,10 +53,12 @@ class PmuSampler
      *  @param      tid       Thread ID to monitor (0 for calling thread).
      *  @param      callback  Function to receive PMU samples.
      *  @param      interval  Time between samples
+     *  @param      code      The code to count.
      *  @return     A PmuSampler on success, or PmuError on failure.
      */
     [[nodiscard]] static auto create(pid_t tid, SampleCallback callback,
-                                     std::chrono::microseconds interval = kDefaultInterval)
+                                     std::chrono::microseconds interval = kDefaultInterval,
+                                     CountedCode code = CountedCode::kUser)
         -> std::expected<PmuSampler, core::PmuError>;
 
     /**
