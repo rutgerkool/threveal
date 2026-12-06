@@ -8,6 +8,7 @@
 #include "threveal/recorder/recorder.hpp"
 
 #include "threveal/collection/migration_tracker.hpp"
+#include "threveal/collection/perf_event.hpp"
 #include "threveal/collection/pmu_sampler.hpp"
 #include "threveal/collection/thread_discovery.hpp"
 #include "threveal/core/events.hpp"
@@ -124,7 +125,7 @@ class SamplerPool
                 {
                     sink->add(sample);
                 },
-                interval_);
+                interval_, collection::CountedCode::kUserAndKernel);
             if (!sampler)
             {
                 skipped_.insert(tid);
