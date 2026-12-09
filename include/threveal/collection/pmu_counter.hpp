@@ -37,6 +37,16 @@ class PmuCounter
         -> std::expected<PmuCounter, core::PmuError>;
 
     /**
+     *  Creates a counter for everything that runs on one CPU, in user and kernel code.
+     *
+     *  @param      event  The type of hardware event to count.
+     *  @param      cpu    The CPU to count on.
+     *  @return     A PmuCounter on success, or PmuError on failure.
+     */
+    [[nodiscard]] static auto createForCpu(PmuEventType event, int cpu)
+        -> std::expected<PmuCounter, core::PmuError>;
+
+    /**
      *  Destroys the counter and closes the file descriptor.
      */
     ~PmuCounter();

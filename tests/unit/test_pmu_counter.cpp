@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <thread>
 #include <utility>
 
 #include "pmu_test_support.hpp"
@@ -50,6 +51,34 @@ void requireCyclesCountedOn(CpuId cpu)
     auto value = counter->read();
     REQUIRE(value.has_value());
     REQUIRE(*value > 0);
+}
+
+void requireOtherThreadCountedOn(CpuId cpu)
+{
+    auto counter = PmuCounter::createForCpu(PmuEventType::kCycles, static_cast<int>(cpu));
+    if (!counter && counter.error() == PmuError::kPermissionDenied)
+    {
+        SKIP("Counting a whole CPU needs root or a perf_event_paranoid of 0 or lower");
+    }
+    REQUIRE(counter.has_value());
+    REQUIRE(counter->enable().has_value());
+
+    bool pinned = false;
+    std::thread worker(
+        [cpu, &pinned]
+        {
+            ScopedCpuPin pin(cpu);
+            pinned = pin.pinned();
+            burnCycles();
+        });
+    worker.join();
+
+    REQUIRE(counter->disable().has_value());
+    REQUIRE(pinned);
+
+    auto value = counter->read();
+    REQUIRE(value.has_value());
+    REQUIRE(*value > 100'000);
 }
 
 }  // namespace
@@ -175,6 +204,33 @@ TEST_CASE("PmuCounter read returns value", "[collection][PmuCounter]")
     auto value = counter->read();
     REQUIRE(value.has_value());
     REQUIRE(*value > 0);
+}
+
+TEST_CASE("PmuCounter for a CPU needs a valid CPU", "[collection][PmuCounter]")
+{
+    auto counter = PmuCounter::createForCpu(PmuEventType::kCycles, -1);
+
+    REQUIRE_FALSE(counter.has_value());
+    REQUIRE(counter.error() == PmuError::kInvalidTarget);
+}
+
+TEST_CASE("PmuCounter for a CPU counts the threads that run on it", "[collection][PmuCounter]")
+{
+    auto topology = TopologyMap::loadFromSysfs();
+    if (!topology.has_value() || !topology->isHybrid())
+    {
+        SKIP("Requires a hybrid CPU");
+    }
+
+    SECTION("P-core")
+    {
+        requireOtherThreadCountedOn(topology->getPCores().front());
+    }
+
+    SECTION("E-core")
+    {
+        requireOtherThreadCountedOn(topology->getECores().front());
+    }
 }
 
 TEST_CASE("PmuCounter counts on both core types of a hybrid CPU", "[collection][PmuCounter]")
