@@ -20,26 +20,30 @@
 namespace threveal::analysis
 {
 
+namespace
+{
+
+/**
+ *  Inserts an event so that the events stay sorted by timestamp.
+ */
+template <typename Event>
+void insertByTimestamp(std::vector<Event>& events, const Event& event)
+{
+    auto insertion_point =
+        std::ranges::lower_bound(events, event.timestamp_ns, {}, &Event::timestamp_ns);
+    events.insert(insertion_point, event);
+}
+
+}  // namespace
+
 void EventStore::addMigration(core::MigrationEvent event)
 {
-    auto insertion_point = std::ranges::lower_bound(migrations_, event.timestamp_ns, {},
-                                                    [](const core::MigrationEvent& existing)
-                                                    {
-                                                        return existing.timestamp_ns;
-                                                    });
-
-    migrations_.insert(insertion_point, event);
+    insertByTimestamp(migrations_, event);
 }
 
 void EventStore::addPmuSample(core::PmuSample sample)
 {
-    auto insertion_point = std::ranges::lower_bound(pmu_samples_, sample.timestamp_ns, {},
-                                                    [](const core::PmuSample& existing)
-                                                    {
-                                                        return existing.timestamp_ns;
-                                                    });
-
-    pmu_samples_.insert(insertion_point, sample);
+    insertByTimestamp(pmu_samples_, sample);
 }
 
 auto EventStore::allMigrations() const noexcept -> std::span<const core::MigrationEvent>
