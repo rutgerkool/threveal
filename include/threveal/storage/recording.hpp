@@ -67,7 +67,7 @@ struct Recording
     std::uint64_t duration_ns = 0;
 
     /**
-     *  Migrations and PMU samples captured during the session.
+     *  Migrations, PMU samples and CPU samples captured during the session.
      */
     analysis::EventStore events;
 };

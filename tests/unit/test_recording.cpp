@@ -22,6 +22,7 @@
 #include <vector>
 
 using threveal::core::CpuId;
+using threveal::core::CpuSample;
 using threveal::core::MigrationEvent;
 using threveal::core::PmuSample;
 using threveal::core::TopologyMap;
@@ -67,6 +68,8 @@ auto makeRecording() -> Recording
         .branch_misses = 50,
         .running_ns = 60,
     });
+
+    recording.events.addCpuSample(CpuSample{.timestamp_ns = 1'500, .cpu_id = 2, .cycles = 70});
     return recording;
 }
 
@@ -78,7 +81,8 @@ auto recordingJson(std::string_view migrations, std::string_view samples) -> std
     return std::string(R"({"format":"threveal-recording","version":1,"duration_ns":1,)"
                        R"("topology":{"p_cores":[0],"e_cores":[12],"physical_core_ids":[]},)"
                        R"("migrations":)") +
-           std::string(migrations) + R"(,"samples":)" + std::string(samples) + "}";
+           std::string(migrations) + R"(,"samples":)" + std::string(samples) +
+           R"(,"cpu_samples":[]})";
 }
 
 /**
@@ -147,6 +151,12 @@ TEST_CASE("Recording round-trips through JSON", "[storage][recording]")
     REQUIRE(sample.llc_references == 40);
     REQUIRE(sample.branch_misses == 50);
     REQUIRE(sample.running_ns == 60);
+
+    REQUIRE(parsed->events.allCpuSamples().size() == 1);
+    const auto& cpu_sample = parsed->events.allCpuSamples()[0];
+    REQUIRE(cpu_sample.timestamp_ns == 1'500);
+    REQUIRE(cpu_sample.cpu_id == 2);
+    REQUIRE(cpu_sample.cycles == 70);
 }
 
 TEST_CASE("Recording keeps the physical core of each CPU", "[storage][recording]")

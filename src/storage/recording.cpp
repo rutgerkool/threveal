@@ -96,6 +96,15 @@ auto toJson(const core::PmuSample& sample) -> json
     };
 }
 
+auto toJson(const core::CpuSample& sample) -> json
+{
+    return json{
+        {"timestamp_ns", sample.timestamp_ns},
+        {"cpu_id", sample.cpu_id},
+        {"cycles", sample.cycles},
+    };
+}
+
 auto migrationFromJson(const json& value) -> core::MigrationEvent
 {
     core::MigrationEvent migration{
@@ -129,6 +138,15 @@ auto sampleFromJson(const json& value) -> core::PmuSample
     };
 }
 
+auto cpuSampleFromJson(const json& value) -> core::CpuSample
+{
+    return core::CpuSample{
+        .timestamp_ns = unsignedField<std::uint64_t>(value, "timestamp_ns"),
+        .cpu_id = unsignedField<core::CpuId>(value, "cpu_id"),
+        .cycles = unsignedField<std::uint64_t>(value, "cycles"),
+    };
+}
+
 auto topologyFromJson(const json& value) -> core::TopologyMap
 {
     return core::TopologyMap{cpuList(value, "p_cores"), cpuList(value, "e_cores"),
@@ -156,6 +174,10 @@ auto recordingFromJson(const json& value) -> std::expected<Recording, RecordingE
     {
         recording.events.addPmuSample(sampleFromJson(sample));
     }
+    for (const auto& sample : value.at("cpu_samples"))
+    {
+        recording.events.addCpuSample(cpuSampleFromJson(sample));
+    }
     return recording;
 }
 
@@ -175,6 +197,12 @@ auto serializeRecording(const Recording& recording) -> std::string
         samples.push_back(toJson(sample));
     }
 
+    auto cpu_samples = json::array();
+    for (const auto& sample : recording.events.allCpuSamples())
+    {
+        cpu_samples.push_back(toJson(sample));
+    }
+
     json document{
         {"format", kFormatName},
         {"version", kRecordingVersion},
@@ -185,6 +213,7 @@ auto serializeRecording(const Recording& recording) -> std::string
           {"physical_core_ids", recording.topology.getPhysicalCoreIds()}}},
         {"migrations", std::move(migrations)},
         {"samples", std::move(samples)},
+        {"cpu_samples", std::move(cpu_samples)},
     };
     return document.dump();
 }
