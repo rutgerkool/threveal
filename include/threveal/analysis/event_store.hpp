@@ -45,6 +45,13 @@ class EventStore
     void addPmuSample(core::PmuSample sample);
 
     /**
+     *  Adds a CPU sample to the store.
+     *
+     *  @param      sample  The CPU sample to store.
+     */
+    void addCpuSample(core::CpuSample sample);
+
+    /**
      *  Returns a view of all stored migration events.
      *
      *  @return     A span of all migration events in insertion order.
@@ -57,6 +64,13 @@ class EventStore
      *  @return     A span of all PMU samples in insertion order.
      */
     [[nodiscard]] auto allPmuSamples() const noexcept -> std::span<const core::PmuSample>;
+
+    /**
+     *  Returns a view of all stored CPU samples.
+     *
+     *  @return     A span of all CPU samples, sorted by timestamp.
+     */
+    [[nodiscard]] auto allCpuSamples() const noexcept -> std::span<const core::CpuSample>;
 
     /**
      *  Returns all migrations for a specific thread.
@@ -127,6 +141,7 @@ class EventStore
   private:
     std::vector<core::MigrationEvent> migrations_;
     std::vector<core::PmuSample> pmu_samples_;
+    std::vector<core::CpuSample> cpu_samples_;
 };
 
 }  // namespace threveal::analysis

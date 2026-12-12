@@ -252,6 +252,27 @@ struct PmuSample
 };
 
 /**
+ *  Represents how busy one CPU was, whatever ran on it.
+ */
+struct CpuSample
+{
+    /**
+     *  Timestamp when the sample was collected.
+     */
+    std::uint64_t timestamp_ns;
+
+    /**
+     *  CPU this sample belongs to.
+     */
+    CpuId cpu_id;
+
+    /**
+     *  Cycles the CPU spent running code since the last sample
+     */
+    std::uint64_t cycles;
+};
+
+/**
  *  Classifies a migration event by determining source and destination core types.
  *
  *  @param      event     The migration event to classify.

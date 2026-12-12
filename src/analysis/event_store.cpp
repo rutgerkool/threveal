@@ -46,6 +46,11 @@ void EventStore::addPmuSample(core::PmuSample sample)
     insertByTimestamp(pmu_samples_, sample);
 }
 
+void EventStore::addCpuSample(core::CpuSample sample)
+{
+    insertByTimestamp(cpu_samples_, sample);
+}
+
 auto EventStore::allMigrations() const noexcept -> std::span<const core::MigrationEvent>
 {
     return migrations_;
@@ -54,6 +59,11 @@ auto EventStore::allMigrations() const noexcept -> std::span<const core::Migrati
 auto EventStore::allPmuSamples() const noexcept -> std::span<const core::PmuSample>
 {
     return pmu_samples_;
+}
+
+auto EventStore::allCpuSamples() const noexcept -> std::span<const core::CpuSample>
+{
+    return cpu_samples_;
 }
 
 auto EventStore::migrationsForThread(std::uint32_t tid) const -> std::vector<core::MigrationEvent>
@@ -173,6 +183,7 @@ void EventStore::clear() noexcept
 {
     migrations_.clear();
     pmu_samples_.clear();
+    cpu_samples_.clear();
 }
 
 }  // namespace threveal::analysis

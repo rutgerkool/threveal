@@ -14,6 +14,7 @@
 
 using threveal::analysis::EventStore;
 using threveal::core::CpuId;
+using threveal::core::CpuSample;
 using threveal::core::MigrationEvent;
 using threveal::core::PmuSample;
 
@@ -58,6 +59,7 @@ TEST_CASE("EventStore starts empty", "[analysis][EventStore]")
     REQUIRE(store.pmuSampleCount() == 0);
     REQUIRE(store.allMigrations().empty());
     REQUIRE(store.allPmuSamples().empty());
+    REQUIRE(store.allCpuSamples().empty());
 }
 
 TEST_CASE("EventStore stores migrations", "[analysis][EventStore]")
@@ -120,6 +122,21 @@ TEST_CASE("EventStore maintains PMU samples sorted by timestamp", "[analysis][Ev
     REQUIRE(all[1].timestamp_ns == 2000);
     REQUIRE(all[2].timestamp_ns == 3000);
     REQUIRE(all[3].timestamp_ns == 4000);
+}
+
+TEST_CASE("EventStore keeps CPU samples sorted by timestamp", "[analysis][EventStore]")
+{
+    EventStore store;
+
+    store.addCpuSample(CpuSample{.timestamp_ns = 2000, .cpu_id = 1, .cycles = 20});
+    store.addCpuSample(CpuSample{.timestamp_ns = 1000, .cpu_id = 0, .cycles = 10});
+    store.addCpuSample(CpuSample{.timestamp_ns = 3000, .cpu_id = 0, .cycles = 30});
+
+    auto all = store.allCpuSamples();
+    REQUIRE(all.size() == 3);
+    REQUIRE(all[0].cycles == 10);
+    REQUIRE(all[1].cycles == 20);
+    REQUIRE(all[2].cycles == 30);
 }
 
 TEST_CASE("EventStore filters migrations by thread", "[analysis][EventStore]")
@@ -394,6 +411,7 @@ TEST_CASE("EventStore clear removes all events", "[analysis][EventStore]")
     store.addMigration(makeMigration(1000, 42, 0, 1));
     store.addMigration(makeMigration(2000, 42, 1, 0));
     store.addPmuSample(makePmuSample(1500, 42, 0));
+    store.addCpuSample(CpuSample{.timestamp_ns = 1500, .cpu_id = 0, .cycles = 100});
 
     REQUIRE(store.migrationCount() == 2);
     REQUIRE(store.pmuSampleCount() == 1);
@@ -404,4 +422,5 @@ TEST_CASE("EventStore clear removes all events", "[analysis][EventStore]")
     REQUIRE(store.pmuSampleCount() == 0);
     REQUIRE(store.allMigrations().empty());
     REQUIRE(store.allPmuSamples().empty());
+    REQUIRE(store.allCpuSamples().empty());
 }
