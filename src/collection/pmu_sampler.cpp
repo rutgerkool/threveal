@@ -8,6 +8,7 @@
 #include "threveal/collection/pmu_sampler.hpp"
 
 #include "threveal/collection/pmu_group.hpp"
+#include "threveal/collection/sample_clock.hpp"
 #include "threveal/collection/thread_cpu.hpp"
 #include "threveal/core/errors.hpp"
 #include "threveal/core/events.hpp"
@@ -21,35 +22,11 @@
 #include <stop_token>
 #include <sys/types.h>
 #include <thread>
-#include <time.h>
 #include <unistd.h>
 #include <utility>
 
 namespace threveal::collection
 {
-
-namespace
-{
-
-/**
- *  Gets the current timestamp in nanoseconds since boot.
- *
- *  @return     Nanoseconds since boot.
- */
-auto getTimestampNs() noexcept -> std::uint64_t
-{
-    timespec ts{};
-
-    // CLOCK_MONOTONIC matches bpf_ktime_get_ns() used in eBPF programs
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-
-    // Convert to nanoseconds, handling potential overflow for long uptimes
-    constexpr std::uint64_t kNsPerSecond = 1'000'000'000ULL;
-    return (static_cast<std::uint64_t>(ts.tv_sec) * kNsPerSecond) +
-           static_cast<std::uint64_t>(ts.tv_nsec);
-}
-
-}  // namespace
 
 PmuSampler::PmuSampler(pid_t tid, PmuGroup group, SampleCallback callback,
                        std::chrono::microseconds interval) noexcept
@@ -233,7 +210,7 @@ auto PmuSampler::collectSample() -> bool
         return false;
     }
 
-    auto timestamp = getTimestampNs();
+    auto timestamp = sampleTimestampNs();
 
     // The sampler runs on its own thread, so ask the kernel where the target last ran
     auto cpu_id = readLastCpu(tid_);
