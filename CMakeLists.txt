@@ -118,6 +118,7 @@ add_library(threveal_core STATIC
   src/collection/pmu_counter.cpp
   src/collection/pmu_group.cpp
   src/collection/pmu_sampler.cpp
+  src/collection/cpu_sampler.cpp
 )
 target_link_libraries(threveal_core PUBLIC fmt::fmt PRIVATE nlohmann_json::nlohmann_json)
 
@@ -210,6 +211,14 @@ if(THREVEAL_ENABLE_TESTING)
     Catch2::Catch2WithMain
   )
 
+  add_executable(test_cpu_sampler
+    tests/unit/test_cpu_sampler.cpp
+  )
+  target_link_libraries(test_cpu_sampler PRIVATE
+    threveal_core
+    Catch2::Catch2WithMain
+  )
+
   add_executable(test_perf_event
     tests/unit/test_perf_event.cpp
   )
@@ -289,6 +298,7 @@ if(THREVEAL_ENABLE_TESTING)
   add_test(NAME pmu_counter_tests COMMAND test_pmu_counter)
   add_test(NAME pmu_group_tests COMMAND test_pmu_group)
   add_test(NAME pmu_sampler_tests COMMAND test_pmu_sampler)
+  add_test(NAME cpu_sampler_tests COMMAND test_cpu_sampler)
   add_test(NAME perf_event_tests COMMAND test_perf_event)
   add_test(NAME thread_cpu_tests COMMAND test_thread_cpu)
   add_test(NAME thread_discovery_tests COMMAND test_thread_discovery)
@@ -331,7 +341,7 @@ if(THREVEAL_ENABLE_TESTING)
 
   # Configure AddressSanitizer to work correctly with ctest
   if(THREVEAL_ENABLE_SANITIZERS)
-    set_tests_properties(topology_tests events_tests event_store_tests errors_tests pmu_counter_tests pmu_group_tests pmu_sampler_tests perf_event_tests thread_cpu_tests thread_discovery_tests migration_analyzer_tests pmu_interpolation_tests time_windows_tests recording_tests text_report_tests recommendation_tests PROPERTIES
+    set_tests_properties(topology_tests events_tests event_store_tests errors_tests pmu_counter_tests pmu_group_tests pmu_sampler_tests cpu_sampler_tests perf_event_tests thread_cpu_tests thread_discovery_tests migration_analyzer_tests pmu_interpolation_tests time_windows_tests recording_tests text_report_tests recommendation_tests PROPERTIES
       ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0"
     )
   endif()
