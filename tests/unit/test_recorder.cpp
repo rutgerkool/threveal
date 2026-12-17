@@ -232,6 +232,34 @@ TEST_CASE("recordProcess samples a busy thread of the recorded process", "[recor
     REQUIRE(instructions.begin()->second > 1'000'000);
 }
 
+TEST_CASE("recordProcess samples how busy every CPU is", "[recorder]")
+{
+    if (!canRecord())
+    {
+        SKIP("Recording requires root and a hybrid CPU");
+    }
+
+    constexpr threveal::core::CpuId kBusyCpu = 0;
+    auto recording = recordChild(
+        []
+        {
+            ScopedCpuPin pin(kBusyCpu);
+            spin(std::chrono::milliseconds(500));
+        });
+    REQUIRE(recording.has_value());
+
+    std::map<threveal::core::CpuId, std::uint64_t> cycles;
+    for (const auto& sample : recording->events.allCpuSamples())
+    {
+        cycles[sample.cpu_id] += sample.cycles;
+    }
+
+    auto cpu_count =
+        recording->topology.getPCores().size() + recording->topology.getECores().size();
+    REQUIRE(cycles.size() == cpu_count);
+    REQUIRE(cycles[kBusyCpu] > 100'000'000);
+}
+
 TEST_CASE("recordProcess samples a thread started during the recording", "[recorder]")
 {
     if (!canRecord())

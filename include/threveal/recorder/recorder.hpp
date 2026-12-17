@@ -38,6 +38,11 @@ enum class RecorderError : std::uint8_t
      *  The eBPF migration tracker could not be loaded or started.
      */
     kTrackerUnavailable = 2,
+
+    /**
+     *  The cycle counters of the CPUs could not be opened or started.
+     */
+    kCpuCountersUnavailable = 3,
 };
 
 /**

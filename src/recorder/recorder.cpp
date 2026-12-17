@@ -7,6 +7,7 @@
 
 #include "threveal/recorder/recorder.hpp"
 
+#include "threveal/collection/cpu_sampler.hpp"
 #include "threveal/collection/migration_tracker.hpp"
 #include "threveal/collection/perf_event.hpp"
 #include "threveal/collection/pmu_sampler.hpp"
@@ -176,6 +177,30 @@ auto startTracker(pid_t pid, std::vector<core::MigrationEvent>& migrations)
 }
 
 /**
+ *  Starts sampling how busy every CPU is, appending to the given samples.
+ */
+auto startCpuSampler(const core::TopologyMap& topology, std::vector<core::CpuSample>& samples,
+                     std::chrono::microseconds interval)
+    -> std::expected<collection::CpuSampler, RecorderError>
+{
+    std::vector<core::CpuId> cpus(topology.getPCores().begin(), topology.getPCores().end());
+    cpus.insert(cpus.end(), topology.getECores().begin(), topology.getECores().end());
+
+    auto sampler = collection::CpuSampler::create(
+        cpus,
+        [&samples](const core::CpuSample& sample)
+        {
+            samples.push_back(sample);
+        },
+        interval);
+    if (!sampler || !sampler->start())
+    {
+        return std::unexpected(RecorderError::kCpuCountersUnavailable);
+    }
+    return std::move(*sampler);
+}
+
+/**
  *  Collects events until the duration has passed, the process exits or a stop is requested.
  *
  *  @return     How long the process was recorded.
@@ -259,9 +284,17 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
         return std::unexpected(tracker.error());
     }
 
+    std::vector<core::CpuSample> cpu_samples;
+    auto cpu_sampler = startCpuSampler(*topology, cpu_samples, options.sample_interval);
+    if (!cpu_sampler)
+    {
+        return std::unexpected(cpu_sampler.error());
+    }
+
     SampleSink sink;
     SamplerPool samplers(sink, options.sample_interval);
     auto duration = collectUntilDone(*tracker, samplers, options, stop);
+    cpu_sampler->stop();
 
     storage::Recording recording{
         .topology = std::move(*topology),
@@ -277,6 +310,11 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
                    [&recording](const core::PmuSample& sample)
                    {
                        recording.events.addPmuSample(sample);
+                   });
+    addInTimeOrder(std::move(cpu_samples),
+                   [&recording](const core::CpuSample& sample)
+                   {
+                       recording.events.addCpuSample(sample);
                    });
     return recording;
 }
