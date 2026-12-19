@@ -60,6 +60,17 @@ struct
 #define CONFIG_TARGET_PID 0
 
 /**
+ *  Busy time of each CPU, kept per CPU so that every update stays on its own CPU.
+ */
+struct
+{
+    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct cpu_activity);
+} activity_by_cpu SEC(".maps");
+
+/**
  *  Layout of task_struct before Linux 5.16, which kept the CPU in task_struct itself.
  */
 struct task_struct___pre_5_16
@@ -125,6 +136,37 @@ int BPF_PROG(handle_sched_migrate_task, struct task_struct *task, int dest_cpu)
     BPF_CORE_READ_STR_INTO(&event->comm, task, comm);
 
     bpf_ringbuf_submit(event, 0);
+
+    return 0;
+}
+
+/**
+ *  BTF tracepoint handler for sched:sched_switch.
+ *
+ *  @param      preempt  Whether the previous task was preempted
+ *  @param      prev     The task that stops running
+ *  @param      next     The task that starts running
+ *  @return     0 on success (required by BPF verifier)
+ */
+SEC("tp_btf/sched_switch")
+int BPF_PROG(handle_sched_switch, bool preempt, struct task_struct *prev, struct task_struct *next)
+{
+    __u32 key = 0;
+    struct cpu_activity *activity = bpf_map_lookup_elem(&activity_by_cpu, &key);
+    if (!activity)
+    {
+        return 0;
+    }
+
+    __u64 now = bpf_ktime_get_ns();
+    if (activity->running && activity->last_switch_ns != 0)
+    {
+        activity->busy_ns += now - activity->last_switch_ns;
+    }
+    activity->last_switch_ns = now;
+
+    /* PID 0 is the idle task of each CPU */
+    activity->running = BPF_CORE_READ(next, pid) != 0;
 
     return 0;
 }

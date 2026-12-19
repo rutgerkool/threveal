@@ -68,4 +68,25 @@ struct migration_event
     char comm[MAX_COMM_LEN];
 };
 
+/**
+ *  How long one CPU has run tasks other than its idle task.
+ */
+struct cpu_activity
+{
+    /**
+     *  Nanoseconds the CPU ran tasks, up to its last context switch.
+     */
+    __u64 busy_ns;
+
+    /**
+     *  Time of the last context switch (nanoseconds since boot), or 0 before the first.
+     */
+    __u64 last_switch_ns;
+
+    /**
+     *  Non-zero while the CPU runs a task other than its idle task.
+     */
+    __u64 running;
+};
+
 #endif /* THREVEAL_BPF_COMMON_H_ */
