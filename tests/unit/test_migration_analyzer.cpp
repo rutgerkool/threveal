@@ -22,6 +22,7 @@ using threveal::analysis::EventStore;
 using threveal::analysis::MigrationAnalyzer;
 using threveal::analysis::SiblingActivity;
 using threveal::core::CpuId;
+using threveal::core::CpuSample;
 using threveal::core::MigrationEvent;
 using threveal::core::MigrationType;
 using threveal::core::PmuSample;
@@ -89,6 +90,19 @@ auto makeHighPerfSample(std::uint64_t timestamp_ns, std::uint32_t tid, CpuId cpu
 auto makeLowPerfSample(std::uint64_t timestamp_ns, std::uint32_t tid, CpuId cpu) -> PmuSample
 {
     return makePmuSample(timestamp_ns, tid, cpu, 1'000'000, 1'000'000, 200, 1000, 100);
+}
+
+/**
+ *  Adds a CPU sample with the given cycles every millisecond from one time to another.
+ */
+void addCpuSamples(EventStore& store, CpuId cpu, std::uint64_t from_ms, std::uint64_t to_ms,
+                   std::uint64_t cycles)
+{
+    for (auto ms = from_ms; ms <= to_ms; ++ms)
+    {
+        store.addCpuSample(
+            CpuSample{.timestamp_ns = ms * 1'000'000, .cpu_id = cpu, .cycles = cycles});
+    }
 }
 
 /**
@@ -796,34 +810,43 @@ TEST_CASE("MigrationAnalyzer tells whether the P-core sibling was busy after an 
         return analyzer.analyze().impacts[0].p_core_sibling;
     };
 
-    SECTION("another thread runs on the sibling")
+    SECTION("the sibling runs as long as the thread")
     {
-        store.addPmuSample(makeHighPerfSample(5'000'000, 43, 1));
+        addCpuSamples(store, 1, 3, 7, 1'000'000);
         REQUIRE(sibling() == SiblingActivity::kBusy);
     }
 
-    SECTION("no other thread is on the sibling")
+    SECTION("the sibling runs half as long as the thread")
     {
+        addCpuSamples(store, 1, 3, 7, 500'000);
+        REQUIRE(sibling() == SiblingActivity::kBusy);
+    }
+
+    SECTION("the sibling runs less than half as long as the thread")
+    {
+        addCpuSamples(store, 1, 3, 7, 400'000);
         REQUIRE(sibling() == SiblingActivity::kIdle);
     }
 
-    SECTION("another thread is parked on the sibling without running")
+    SECTION("the sibling runs only outside the measured time")
     {
-        store.addPmuSample(makePmuSample(5'000'000, 43, 1, 0, 0, 0, 0, 0));
+        addCpuSamples(store, 1, 3, 4, 1'000'000);
+        addCpuSamples(store, 1, 5, 6, 1'000);
+        addCpuSamples(store, 1, 7, 7, 1'000'000);
         REQUIRE(sibling() == SiblingActivity::kIdle);
     }
 
-    SECTION("another thread runs on the sibling only outside the measured time")
+    SECTION("a different P-core is busy")
     {
-        store.addPmuSample(makeHighPerfSample(3'000'000, 43, 1));
-        store.addPmuSample(makeHighPerfSample(7'000'000, 43, 1));
+        addCpuSamples(store, 1, 3, 7, 1'000);
+        addCpuSamples(store, 2, 3, 7, 1'000'000);
         REQUIRE(sibling() == SiblingActivity::kIdle);
     }
 
-    SECTION("another thread runs on a different P-core")
+    SECTION("the sibling has no samples")
     {
-        store.addPmuSample(makeHighPerfSample(5'000'000, 43, 2));
-        REQUIRE(sibling() == SiblingActivity::kIdle);
+        addCpuSamples(store, 2, 3, 7, 1'000'000);
+        REQUIRE(sibling() == SiblingActivity::kUnknown);
     }
 }
 
@@ -846,15 +869,16 @@ TEST_CASE("MigrationAnalyzer checks the P-core sibling before a P to E migration
         return analyzer.analyze().impacts[0].p_core_sibling;
     };
 
-    SECTION("another thread runs on the sibling while the P-core is measured")
+    SECTION("the sibling runs while the P-core is measured")
     {
-        store.addPmuSample(makeHighPerfSample(2'000'000, 43, 2));
+        addCpuSamples(store, 2, 1, 5, 1'000'000);
         REQUIRE(sibling() == SiblingActivity::kBusy);
     }
 
-    SECTION("another thread runs on the sibling only after the thread left")
+    SECTION("the sibling runs only after the thread left")
     {
-        store.addPmuSample(makeHighPerfSample(5'000'000, 43, 2));
+        addCpuSamples(store, 2, 1, 3, 1'000);
+        addCpuSamples(store, 2, 4, 5, 1'000'000);
         REQUIRE(sibling() == SiblingActivity::kIdle);
     }
 }
@@ -913,7 +937,7 @@ TEST_CASE("MigrationAnalyzer averages the IPC change by the P-core sibling",
     store.addMigration(makeMigration(2'500'000, 42, 4, 0));
     store.addPmuSample(makeHighPerfSample(3'000'000, 42, 0));
     store.addPmuSample(makeHighPerfSample(4'000'000, 42, 0));
-    store.addPmuSample(makeHighPerfSample(4'000'000, 43, 1));
+    addCpuSamples(store, 1, 3, 4, 1'000'000);
 
     store.addPmuSample(makeLowPerfSample(1'000'000, 44, 5));
     store.addPmuSample(makeLowPerfSample(2'000'000, 44, 5));
@@ -925,6 +949,8 @@ TEST_CASE("MigrationAnalyzer averages the IPC change by the P-core sibling",
     store.addMigration(makeMigration(12'500'000, 45, 5, 2));
     store.addPmuSample(makeHighPerfSample(13'000'000, 45, 2));
     store.addPmuSample(makePmuSample(14'000'000, 45, 2, 4'000'000, 1'000'000, 0, 1000, 0));
+    addCpuSamples(store, 3, 3, 4, 1'000);
+    addCpuSamples(store, 3, 13, 14, 1'000);
 
     MigrationAnalyzer analyzer(store, topology);
 
@@ -1024,6 +1050,8 @@ TEST_CASE("MigrationAnalyzer averages the speed change per type and sibling",
     store.addMigration(makeMigration(2'500'000, 44, 5, 2));
     store.addPmuSample(timed(3'000'000, 44, 2, 2'000'000));
     store.addPmuSample(timed(4'000'000, 44, 2, 2'000'000));
+    addCpuSamples(store, 1, 3, 4, 1'000);
+    addCpuSamples(store, 3, 3, 4, 1'000);
 
     MigrationAnalyzer analyzer(store, topology);
     auto result = analyzer.analyze();
@@ -1041,10 +1069,12 @@ TEST_CASE("MigrationAnalyzer averages the speed change per type and sibling",
         store.addMigration(makeMigration(11'500'000, 46, 4, 0));
         store.addPmuSample(timed(12'000'000, 46, 0, 3'000'000));
         store.addPmuSample(timed(13'000'000, 46, 0, 3'000'000));
+        addCpuSamples(store, 1, 12, 13, 1'000);
 
         auto with_unknown = MigrationAnalyzer(store, topology).analyze();
         REQUIRE(with_unknown.type_stats[0].count == 3);
         REQUIRE(with_unknown.type_stats[0].avg_speed_change.value() == Approx(expected));
+        REQUIRE(with_unknown.sibling_stats[0].count == 3);
         REQUIRE(with_unknown.sibling_stats[0].avg_speed_change.value() == Approx(expected));
     }
 }

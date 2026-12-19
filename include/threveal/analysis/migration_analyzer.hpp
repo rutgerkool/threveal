@@ -30,17 +30,17 @@ enum class SiblingActivity : std::uint8_t
 {
     /**
      *  Not known, because the migration stayed on one core type, was not measured, or the
-     *  recording has no physical cores.
+     *  recording has no physical cores or no samples of the sibling.
      */
     kUnknown,
 
     /**
-     *  No other thread of the process ran on the sibling while the P-core was measured.
+     *  The sibling ran less than half as long as the thread while the P-core was measured.
      */
     kIdle,
 
     /**
-     *  Another thread of the process ran on the sibling while the P-core was measured.
+     *  The sibling ran at least half as long as the thread while the P-core was measured.
      */
     kBusy,
 };
@@ -373,13 +373,14 @@ class MigrationAnalyzer
      *  @param      thread_samples          The migrated thread's PMU samples, sorted by
      *                                      timestamp.
      *  @param      thread_migration_times  The times of all the thread's migrations, sorted.
-     *  @param      sibling_samples         The samples on the sibling of the migrations P-core
+     *  @param      sibling_samples         The CPU samples of the sibling of the migration's
+     *                                      P-core.
      *  @return     The computed impact with confidence score.
      */
     [[nodiscard]] auto computeImpact(
         const core::MigrationEvent& migration, std::span<const core::PmuSample> thread_samples,
         std::span<const std::uint64_t> thread_migration_times,
-        std::optional<std::span<const core::PmuSample>> sibling_samples) const -> MigrationImpact;
+        std::optional<std::span<const core::CpuSample>> sibling_samples) const -> MigrationImpact;
 
     /**
      *  Calculates a confidence score based on sample proximity to the migration.

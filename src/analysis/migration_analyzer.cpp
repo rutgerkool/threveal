@@ -88,14 +88,14 @@ auto samplesOf(const SamplesByThread& by_thread, std::uint32_t tid)
 }
 
 /**
- *  PMU samples grouped per CPU they were read on, each CPU's samples in time order.
+ *  CPU samples grouped per CPU, each CPU's samples in time order.
  */
-using SamplesByCpu = std::unordered_map<core::CpuId, std::vector<core::PmuSample>>;
+using SamplesByCpu = std::unordered_map<core::CpuId, std::vector<core::CpuSample>>;
 
 /**
- *  Groups time-ordered PMU samples by the CPU they were read on.
+ *  Groups time-ordered CPU samples by their CPU.
  */
-auto groupSamplesByCpu(std::span<const core::PmuSample> samples) -> SamplesByCpu
+auto groupSamplesByCpu(std::span<const core::CpuSample> samples) -> SamplesByCpu
 {
     SamplesByCpu by_cpu;
     for (const auto& sample : samples)
@@ -122,11 +122,11 @@ auto smtSiblingOf(const core::TopologyMap& topology, core::CpuId cpu) -> std::op
 }
 
 /**
- *  Returns the samples on the sibling of the P-core a migration leaves or moves to
+ *  Returns the samples of the sibling of the P-core a migration leaves or moves to
  */
 auto pCoreSiblingSamples(const core::MigrationEvent& migration, const core::TopologyMap& topology,
                          const SamplesByCpu& by_cpu)
-    -> std::optional<std::span<const core::PmuSample>>
+    -> std::optional<std::span<const core::CpuSample>>
 {
     auto type = core::classifyMigration(migration, topology);
     if (type != core::MigrationType::kPToE && type != core::MigrationType::kEToP)
@@ -144,25 +144,9 @@ auto pCoreSiblingSamples(const core::MigrationEvent& migration, const core::Topo
     auto it = by_cpu.find(*sibling);
     if (it == by_cpu.end())
     {
-        return std::span<const core::PmuSample>{};
+        return std::span<const core::CpuSample>{};
     }
-    return std::span<const core::PmuSample>{it->second};
-}
-
-/**
- *  Tells whether a thread ran on a sibling CPU between two points in time.
- */
-auto siblingActivity(std::span<const core::PmuSample> samples, std::uint64_t start_ns,
-                     std::uint64_t end_ns) -> SiblingActivity
-{
-    auto first = std::ranges::lower_bound(samples, start_ns, {}, &core::PmuSample::timestamp_ns);
-    auto last = std::ranges::upper_bound(samples, end_ns, {}, &core::PmuSample::timestamp_ns);
-    bool busy = std::any_of(first, last,
-                            [](const core::PmuSample& sample)
-                            {
-                                return sample.cycles > 0;
-                            });
-    return busy ? SiblingActivity::kBusy : SiblingActivity::kIdle;
+    return std::span<const core::CpuSample>{it->second};
 }
 
 /**
@@ -382,6 +366,33 @@ auto measureAfter(std::span<const core::PmuSample> samples, std::uint64_t time_n
     return MeasuredSide{.start_ns = edge_ns,
                         .end_ns = std::prev(end)->timestamp_ns,
                         .totals = sumCounters({first, end})};
+}
+
+/**
+ *  Tells whether the sibling of a P-core was busy while a thread was measured on it.
+ */
+auto siblingActivity(std::span<const core::CpuSample> sibling_samples, const MeasuredSide& side)
+    -> SiblingActivity
+{
+    constexpr double kBusyShare = 0.5;
+
+    auto first = std::ranges::upper_bound(sibling_samples, side.start_ns, {},
+                                          &core::CpuSample::timestamp_ns);
+    auto last =
+        std::ranges::upper_bound(sibling_samples, side.end_ns, {}, &core::CpuSample::timestamp_ns);
+    if (first == last || side.totals.cycles == 0)
+    {
+        return SiblingActivity::kUnknown;
+    }
+
+    std::uint64_t sibling_cycles = 0;
+    for (const auto& sample : std::ranges::subrange(first, last))
+    {
+        sibling_cycles += sample.cycles;
+    }
+
+    auto share = static_cast<double>(sibling_cycles) / static_cast<double>(side.totals.cycles);
+    return (share >= kBusyShare) ? SiblingActivity::kBusy : SiblingActivity::kIdle;
 }
 
 /**
@@ -667,7 +678,7 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
     auto migrations = store_->allMigrations();
     auto samples_by_thread = groupSamplesByThread(store_->allPmuSamples());
     auto migration_times = groupMigrationTimesByThread(migrations);
-    auto samples_by_cpu = groupSamplesByCpu(store_->allPmuSamples());
+    auto samples_by_cpu = groupSamplesByCpu(store_->allCpuSamples());
 
     // Compute per-migration performance impact
     std::vector<MigrationImpact> impacts;
@@ -702,7 +713,7 @@ auto MigrationAnalyzer::analyze() const -> AnalysisResult
 auto MigrationAnalyzer::computeImpact(
     const core::MigrationEvent& migration, std::span<const core::PmuSample> thread_samples,
     std::span<const std::uint64_t> thread_migration_times,
-    std::optional<std::span<const core::PmuSample>> sibling_samples) const -> MigrationImpact
+    std::optional<std::span<const core::CpuSample>> sibling_samples) const -> MigrationImpact
 {
     // Classify migration type using topology
     auto type = core::classifyMigration(migration, *topology_);
@@ -747,8 +758,7 @@ auto MigrationAnalyzer::computeImpact(
     if (sibling_samples)
     {
         const auto& p_core_side = (type == core::MigrationType::kPToE) ? *before : *after;
-        p_core_sibling =
-            siblingActivity(*sibling_samples, p_core_side.start_ns, p_core_side.end_ns);
+        p_core_sibling = siblingActivity(*sibling_samples, p_core_side);
     }
 
     return MigrationImpact{
