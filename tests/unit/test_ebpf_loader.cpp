@@ -12,10 +12,12 @@
 #include "threveal/collection/sample_clock.hpp"
 #include "threveal/core/types.hpp"
 
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstdint>
 #include <optional>
+#include <stop_token>
 #include <thread>
 #include <unistd.h>
 #include <utility>
@@ -184,6 +186,51 @@ TEST_CASE("EbpfLoader measures how long a CPU is busy", "[collection][EbpfLoader
     auto elapsed_ns = static_cast<double>(end_ns - start_ns);
     REQUIRE(busy_ns >= 0.99 * elapsed_ns);
     REQUIRE(busy_ns <= elapsed_ns + 1'000'000.0);
+}
+
+TEST_CASE("EbpfLoader knows a CPU is busy before it switches tasks", "[collection][EbpfLoader]")
+{
+    if (!hasEbpfPrivileges())
+    {
+        SKIP("eBPF operations require root privileges");
+    }
+
+    constexpr threveal::core::CpuId kCpu = 2;
+
+    bool pinned = false;
+    std::atomic<bool> ready = false;
+    std::jthread spinner(
+        [&](const std::stop_token& stop)
+        {
+            threveal::test::ScopedCpuPin pin(kCpu);
+            pinned = pin.pinned();
+            ready = true;
+            while (!stop.stop_requested())
+            {
+            }
+        });
+    while (!ready)
+    {
+        std::this_thread::yield();
+    }
+
+    auto loader = EbpfLoader::create();
+    REQUIRE(loader.has_value());
+    REQUIRE(loader->attach().has_value());
+
+    auto start_ns = sampleTimestampNs();
+    auto before = loader->readCpuBusyTimes(start_ns);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    auto end_ns = sampleTimestampNs();
+    auto after = loader->readCpuBusyTimes(end_ns);
+    spinner.request_stop();
+    spinner.join();
+
+    REQUIRE(pinned);
+    REQUIRE(before.has_value());
+    REQUIRE(after.has_value());
+    auto busy_ns = static_cast<double>(after->at(kCpu) - before->at(kCpu));
+    REQUIRE(busy_ns >= 0.9 * static_cast<double>(end_ns - start_ns));
 }
 
 TEST_CASE("EbpfLoader setTargetPid", "[collection][EbpfLoader]")
