@@ -14,6 +14,7 @@
 #include <expected>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 struct migration_tracker_bpf;
 
@@ -144,6 +145,16 @@ class EbpfLoader
      *  @return     The ring buffer fd, or -1 if not valid.
      */
     [[nodiscard]] auto ringBufferFd() const noexcept -> int;
+
+    /**
+     *  Reads how long each CPU has run tasks other than its idle task since the program was
+     *  attached.
+     *
+     *  @param      now_ns  The current time on the sample clock, to count a task still running.
+     *  @return     The busy nanoseconds of each possible CPU, indexed by CPU ID, or EbpfError.
+     */
+    [[nodiscard]] auto readCpuBusyTimes(std::uint64_t now_ns) const
+        -> std::expected<std::vector<std::uint64_t>, EbpfError>;
 
     /**
      *  Checks if the BPF program is currently attached.

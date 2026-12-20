@@ -10,14 +10,17 @@
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <utility>
+#include <vector>
 
 // Suppress warnings from auto-generated skeleton code
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
+#include "bpf_common.h"
 #include "migration_tracker.skel.h"
 #pragma GCC diagnostic pop
 
@@ -171,6 +174,42 @@ auto EbpfLoader::ringBufferFd() const noexcept -> int
         return -1;
     }
     return bpf_map__fd(skel_->maps.events);
+}
+
+auto EbpfLoader::readCpuBusyTimes(std::uint64_t now_ns) const
+    -> std::expected<std::vector<std::uint64_t>, EbpfError>
+{
+    if (!skel_)
+    {
+        return std::unexpected(EbpfError::kInvalidState);
+    }
+
+    int cpu_count = libbpf_num_possible_cpus();
+    if (cpu_count <= 0)
+    {
+        return std::unexpected(EbpfError::kMapAccessFailed);
+    }
+
+    std::vector<cpu_activity> activities(static_cast<std::size_t>(cpu_count));
+    std::uint32_t key = 0;
+    if (bpf_map_lookup_elem(bpf_map__fd(skel_->maps.activity_by_cpu), &key, activities.data()) != 0)
+    {
+        return std::unexpected(EbpfError::kMapAccessFailed);
+    }
+
+    std::vector<std::uint64_t> busy_times;
+    busy_times.reserve(activities.size());
+    for (const auto& activity : activities)
+    {
+        auto busy_ns = activity.busy_ns;
+        if (activity.running != 0 && activity.last_switch_ns != 0 &&
+            now_ns > activity.last_switch_ns)
+        {
+            busy_ns += now_ns - activity.last_switch_ns;
+        }
+        busy_times.push_back(busy_ns);
+    }
+    return busy_times;
 }
 
 auto EbpfLoader::isAttached() const noexcept -> bool

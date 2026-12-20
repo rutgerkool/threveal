@@ -9,13 +9,23 @@
  */
 
 #include "threveal/collection/ebpf_loader.hpp"
+#include "threveal/collection/sample_clock.hpp"
+#include "threveal/core/types.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <cstdint>
+#include <optional>
+#include <thread>
 #include <unistd.h>
 #include <utility>
+#include <vector>
+
+#include "pmu_test_support.hpp"
 
 using threveal::collection::EbpfError;
 using threveal::collection::EbpfLoader;
+using threveal::collection::sampleTimestampNs;
 using threveal::collection::toString;
 
 namespace
@@ -128,6 +138,52 @@ TEST_CASE("EbpfLoader ring buffer fd", "[collection][EbpfLoader]")
 
     int fd = loader->ringBufferFd();
     REQUIRE(fd >= 0);
+}
+
+TEST_CASE("EbpfLoader measures how long a CPU is busy", "[collection][EbpfLoader]")
+{
+    if (!hasEbpfPrivileges())
+    {
+        SKIP("eBPF operations require root privileges");
+    }
+
+    constexpr threveal::core::CpuId kCpu = 1;
+    constexpr auto kBusyFor = std::chrono::milliseconds(200);
+
+    auto loader = EbpfLoader::create();
+    REQUIRE(loader.has_value());
+    REQUIRE(loader->attach().has_value());
+
+    bool pinned = false;
+    std::uint64_t start_ns = 0;
+    std::uint64_t end_ns = 0;
+    std::optional<std::vector<std::uint64_t>> before;
+    std::optional<std::vector<std::uint64_t>> after;
+    std::thread worker(
+        [&]
+        {
+            threveal::test::ScopedCpuPin pin(kCpu);
+            pinned = pin.pinned();
+
+            start_ns = sampleTimestampNs();
+            before = loader->readCpuBusyTimes(start_ns).value_or(std::vector<std::uint64_t>{});
+            auto end = std::chrono::steady_clock::now() + kBusyFor;
+            while (std::chrono::steady_clock::now() < end)
+            {
+            }
+            end_ns = sampleTimestampNs();
+            after = loader->readCpuBusyTimes(end_ns).value_or(std::vector<std::uint64_t>{});
+        });
+    worker.join();
+
+    REQUIRE(pinned);
+    REQUIRE(before->size() > kCpu);
+    REQUIRE(after->size() > kCpu);
+
+    auto busy_ns = static_cast<double>(after->at(kCpu) - before->at(kCpu));
+    auto elapsed_ns = static_cast<double>(end_ns - start_ns);
+    REQUIRE(busy_ns >= 0.99 * elapsed_ns);
+    REQUIRE(busy_ns <= elapsed_ns + 1'000'000.0);
 }
 
 TEST_CASE("EbpfLoader setTargetPid", "[collection][EbpfLoader]")
