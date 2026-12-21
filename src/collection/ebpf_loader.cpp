@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <expected>
 #include <sched.h>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -44,25 +45,28 @@ auto errnoToEbpfError(int err) -> EbpfError
 }
 
 /**
- *  Runs the calling thread briefly on every CPU, so that each CPU switches tasks once.
+ *  Runs a short-lived thread on every CPU in turn, so that each CPU switches tasks once.
  */
-void visitEveryCpu() noexcept
+void visitEveryCpu()
 {
     int cpu_count = libbpf_num_possible_cpus();
-    cpu_set_t original{};
-    if (cpu_count <= 0 || sched_getaffinity(0, sizeof(original), &original) != 0)
+    if (cpu_count <= 0)
     {
         return;
     }
 
-    for (std::size_t cpu = 0; cpu < static_cast<std::size_t>(cpu_count); ++cpu)
-    {
-        cpu_set_t only{};
-        CPU_ZERO(&only);
-        CPU_SET(cpu, &only);
-        static_cast<void>(sched_setaffinity(0, sizeof(only), &only));
-    }
-    static_cast<void>(sched_setaffinity(0, sizeof(original), &original));
+    std::thread visitor(
+        [cpu_count]
+        {
+            for (std::size_t cpu = 0; cpu < static_cast<std::size_t>(cpu_count); ++cpu)
+            {
+                cpu_set_t only{};
+                CPU_ZERO(&only);
+                CPU_SET(cpu, &only);
+                static_cast<void>(sched_setaffinity(0, sizeof(only), &only));
+            }
+        });
+    visitor.join();
 }
 
 }  // namespace
