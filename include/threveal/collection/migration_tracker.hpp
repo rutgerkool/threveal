@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <vector>
 
 struct ring_buffer;
 
@@ -95,6 +96,15 @@ class MigrationTracker
      */
     [[nodiscard]] auto setTargetPid(std::optional<std::uint32_t> pid)
         -> std::expected<void, EbpfError>;
+
+    /**
+     *  Reads how long each CPU has been busy since tracking started.
+     *
+     *  @param      now_ns  The current time on the sample clock.
+     *  @return     The busy nanoseconds of each possible CPU, indexed by CPU ID, or EbpfError.
+     */
+    [[nodiscard]] auto readCpuBusyTimes(std::uint64_t now_ns) const
+        -> std::expected<std::vector<std::uint64_t>, EbpfError>;
 
     /**
      *  Checks if tracking is currently active.

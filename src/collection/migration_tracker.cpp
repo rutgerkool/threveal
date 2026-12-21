@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 // Shared BPF structures
 #include "bpf_common.h"
@@ -153,6 +154,12 @@ auto MigrationTracker::setTargetPid(std::optional<std::uint32_t> pid)
 {
     std::uint32_t target = pid.value_or(0);
     return loader_.setTargetPid(target);
+}
+
+auto MigrationTracker::readCpuBusyTimes(std::uint64_t now_ns) const
+    -> std::expected<std::vector<std::uint64_t>, EbpfError>
+{
+    return loader_.readCpuBusyTimes(now_ns);
 }
 
 auto MigrationTracker::isRunning() const noexcept -> bool

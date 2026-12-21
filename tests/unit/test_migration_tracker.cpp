@@ -9,6 +9,7 @@
  */
 
 #include "threveal/collection/migration_tracker.hpp"
+#include "threveal/collection/sample_clock.hpp"
 #include "threveal/core/events.hpp"
 
 #include <atomic>
@@ -30,6 +31,7 @@
 using threveal::collection::EbpfError;
 using threveal::collection::MigrationCallback;
 using threveal::collection::MigrationTracker;
+using threveal::collection::sampleTimestampNs;
 using threveal::core::MigrationEvent;
 using threveal::test::ScopedCpuPin;
 
@@ -204,6 +206,32 @@ TEST_CASE("MigrationTracker setTargetPid", "[collection][MigrationTracker]")
     SECTION("clear filter (capture all)")
     {
         REQUIRE(tracker->setTargetPid(std::nullopt).has_value());
+    }
+}
+
+TEST_CASE("MigrationTracker reads the busy time of every CPU", "[collection][MigrationTracker]")
+{
+    if (!hasEbpfPrivileges())
+    {
+        SKIP("eBPF operations require root privileges");
+    }
+
+    auto tracker = MigrationTracker::create([](const MigrationEvent&) {});
+    REQUIRE(tracker.has_value());
+    REQUIRE(tracker->start().has_value());
+
+    auto before = tracker->readCpuBusyTimes(sampleTimestampNs());
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    auto after = tracker->readCpuBusyTimes(sampleTimestampNs());
+    tracker->stop();
+
+    REQUIRE(before.has_value());
+    REQUIRE(after.has_value());
+    REQUIRE(before->size() >= static_cast<std::size_t>(sysconf(_SC_NPROCESSORS_ONLN)));
+    REQUIRE(after->size() == before->size());
+    for (std::size_t cpu = 0; cpu < before->size(); ++cpu)
+    {
+        REQUIRE(after->at(cpu) >= before->at(cpu));
     }
 }
 
