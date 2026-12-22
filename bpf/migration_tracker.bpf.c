@@ -3,12 +3,6 @@
  *  @author     Rutger Kool <rutgerkool@gmail.com>
  *
  *  eBPF program for tracking scheduler migration events.
- *
- *  This program attaches to the sched:sched_migrate_task tracepoint to capture
- *  thread migrations between CPUs. Events are sent to userspace via a ring
- *  buffer for correlation with PMU counter data.
- *
- *  Compilation: clang -g -O2 -target bpf -D__TARGET_ARCH_x86 -c migration_tracker.bpf.c
  */
 
 /* vmlinux.h must be included first - provides all kernel type definitions */
@@ -24,14 +18,6 @@
 
 /**
  *  Ring buffer for sending migration events to userspace.
- *
- *  Ring buffers (BPF_MAP_TYPE_RINGBUF) are the preferred mechanism for
- *  high-frequency event streaming since Linux 5.8. They provide:
- *  - Lock-free operation
- *  - Variable-size records
- *  - Automatic memory management
- *
- *  Size: 256KB (262144 bytes) - sufficient for ~5000 events before wrap
  */
 struct
 {
@@ -41,12 +27,6 @@ struct
 
 /**
  *  Optional PID filter for targeted tracing.
- *
- *  When target_pid is non-zero, only migrations for that process (and its
- *  threads) are captured. This reduces overhead when profiling a specific
- *  application.
- *
- *  Set from userspace via BPF map update before attaching the program.
  */
 struct
 {
@@ -58,6 +38,9 @@ struct
 
 /* Configuration key for target PID */
 #define CONFIG_TARGET_PID 0
+
+/* Stops the compiler from moving memory accesses across this point */
+#define compiler_barrier() asm volatile("" ::: "memory")
 
 /**
  *  Busy time of each CPU, kept per CPU so that every update stays on its own CPU.
@@ -96,11 +79,6 @@ static __always_inline __u32 task_cpu(const struct task_struct *task)
 /**
  *  BTF tracepoint handler for sched:sched_migrate_task.
  *
- *  The tracepoint fires wherever the scheduler moves a task, which is often not
- *  in the context of the moved task itself: a waker migrates the task it wakes,
- *  and load balancing runs in kernel threads. All identity fields are therefore
- *  read from the migrated task, never from the current task.
- *
  *  @param      task      The task being migrated
  *  @param      dest_cpu  The CPU the task is moved to
  *  @return     0 on success (required by BPF verifier)
@@ -113,18 +91,15 @@ int BPF_PROG(handle_sched_migrate_task, struct task_struct *task, int dest_cpu)
     __u32 *target_pid;
     __u32 pid = BPF_CORE_READ(task, tgid);
 
-    /* Check if we should filter by PID */
     target_pid = bpf_map_lookup_elem(&migration_config, &key);
     if (target_pid && *target_pid != 0 && pid != *target_pid)
     {
         return 0;
     }
 
-    /* Reserve space in ring buffer for the event */
     event = bpf_ringbuf_reserve(&events, sizeof(*event), 0);
     if (!event)
     {
-        /* Ring buffer full - drop event (userspace not consuming fast enough) */
         return 0;
     }
 
@@ -159,22 +134,25 @@ int BPF_PROG(handle_sched_switch, bool preempt, struct task_struct *prev, struct
     }
 
     __u64 now = bpf_ktime_get_ns();
-    if (activity->running && activity->last_switch_ns != 0)
-    {
-        activity->busy_ns += now - activity->last_switch_ns;
-    }
+    __u64 last_switch_ns = activity->last_switch_ns;
+    __u64 was_running = activity->running;
+
     activity->last_switch_ns = now;
+    compiler_barrier();
 
     /* PID 0 is the idle task of each CPU */
     activity->running = BPF_CORE_READ(next, pid) != 0;
+    compiler_barrier();
+
+    if (was_running && last_switch_ns != 0)
+    {
+        activity->busy_ns += now - last_switch_ns;
+    }
 
     return 0;
 }
 
 /**
  *  BPF program license declaration.
- *
- *  Must be GPL compatible to use certain BPF helpers like bpf_get_current_comm.
- *  This is a requirement of the Linux kernel's BPF subsystem.
  */
 char LICENSE[] SEC("license") = "GPL";
