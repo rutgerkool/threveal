@@ -7,17 +7,15 @@
 
 #include "threveal/collection/cpu_sampler.hpp"
 
-#include "threveal/collection/perf_event.hpp"
-#include "threveal/collection/pmu_counter.hpp"
 #include "threveal/collection/sample_clock.hpp"
-#include "threveal/core/errors.hpp"
 #include "threveal/core/events.hpp"
 #include "threveal/core/types.hpp"
 
 #include <algorithm>
 #include <chrono>
-#include <expected>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stop_token>
 #include <thread>
@@ -33,51 +31,43 @@ CpuSampler::~CpuSampler()
     stop();
 }
 
-auto CpuSampler::create(std::span<const core::CpuId> cpus, SampleCallback callback,
-                        std::chrono::microseconds interval)
-    -> std::expected<CpuSampler, core::PmuError>
+auto CpuSampler::create(std::span<const core::CpuId> cpus, ActivityReader reader,
+                        SampleCallback callback, std::chrono::microseconds interval)
+    -> std::optional<CpuSampler>
 {
-    if (!callback)
+    if (!reader || !callback)
     {
-        return std::unexpected(core::PmuError::kInvalidState);
+        return std::nullopt;
     }
 
-    auto state = std::make_unique<State>(State{
-        .counters = {},
+    return CpuSampler{std::make_unique<State>(State{
+        .cpus = {cpus.begin(), cpus.end()},
+        .previous = std::vector<std::uint64_t>(cpus.size(), 0),
+        .reader = std::move(reader),
         .callback = std::move(callback),
         .interval = std::max(interval, kMinInterval),
-    });
-    state->counters.reserve(cpus.size());
-
-    for (auto cpu : cpus)
-    {
-        auto counter = PmuCounter::createForCpu(PmuEventType::kCycles, static_cast<int>(cpu));
-        if (!counter)
-        {
-            return std::unexpected(counter.error());
-        }
-        state->counters.push_back(CpuCounter{.cpu = cpu, .counter = std::move(*counter)});
-    }
-
-    return CpuSampler{std::move(state)};
+    })};
 }
 
-auto CpuSampler::start() -> std::expected<void, core::PmuError>
+auto CpuSampler::start() -> bool
 {
     if (!state_ || thread_.joinable())
     {
-        return std::unexpected(core::PmuError::kInvalidState);
+        return false;
     }
 
-    for (auto& counter : state_->counters)
+    auto totals = state_->reader(sampleTimestampNs());
+    if (!totals)
     {
-        auto reset = counter.counter.reset();
-        auto enabled = reset ? counter.counter.enable() : reset;
-        if (!enabled)
+        return false;
+    }
+    for (std::size_t i = 0; i < state_->cpus.size(); ++i)
+    {
+        if (state_->cpus[i] >= totals->size())
         {
-            return std::unexpected(enabled.error());
+            return false;
         }
-        counter.previous = 0;
+        state_->previous[i] = (*totals)[state_->cpus[i]];
     }
 
     thread_ = std::jthread(
@@ -85,7 +75,7 @@ auto CpuSampler::start() -> std::expected<void, core::PmuError>
         {
             samplingLoop(*state, stop);
         });
-    return {};
+    return true;
 }
 
 void CpuSampler::stop() noexcept
@@ -95,41 +85,36 @@ void CpuSampler::stop() noexcept
         thread_.request_stop();
         thread_.join();
     }
-
-    if (state_)
-    {
-        // A counter that fails to stop is closed with the sampler anyway
-        for (const auto& counter : state_->counters)
-        {
-            auto disabled = counter.counter.disable();
-            static_cast<void>(disabled);
-        }
-    }
 }
 
 void CpuSampler::samplingLoop(State& state, const std::stop_token& stop)
 {
     while (!stop.stop_requested())
     {
+        std::this_thread::sleep_for(state.interval);
+
         auto timestamp = sampleTimestampNs();
-        for (auto& counter : state.counters)
+        auto totals = state.reader(timestamp);
+        if (!totals)
         {
-            auto value = counter.counter.read();
-            if (!value)
+            continue;
+        }
+
+        for (std::size_t i = 0; i < state.cpus.size(); ++i)
+        {
+            if (state.cpus[i] >= totals->size())
             {
                 continue;
             }
 
-            // Counters keep counting from start(), so each sample is the change since the last
+            auto total = (*totals)[state.cpus[i]];
             state.callback(core::CpuSample{
                 .timestamp_ns = timestamp,
-                .cpu_id = counter.cpu,
-                .cycles = *value - counter.previous,
+                .cpu_id = state.cpus[i],
+                .cycles = total - state.previous[i],
             });
-            counter.previous = *value;
+            state.previous[i] = total;
         }
-
-        std::this_thread::sleep_for(state.interval);
     }
 }
 

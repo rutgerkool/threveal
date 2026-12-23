@@ -6,88 +6,108 @@
  */
 
 #include "threveal/collection/cpu_sampler.hpp"
-#include "threveal/core/errors.hpp"
 #include "threveal/core/events.hpp"
 #include "threveal/core/types.hpp"
 
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <thread>
 #include <vector>
-
-#include "pmu_test_support.hpp"
 
 using threveal::collection::CpuSampler;
 using threveal::core::CpuId;
 using threveal::core::CpuSample;
-using threveal::core::PmuError;
-using threveal::test::burnCycles;
-using threveal::test::hasPmuAccess;
-using threveal::test::ScopedCpuPin;
 
-TEST_CASE("CpuSampler needs a callback", "[collection][CpuSampler]")
+namespace
+{
+
+constexpr auto kInterval = std::chrono::milliseconds(1);
+
+}  // namespace
+
+TEST_CASE("CpuSampler needs a reader and a callback", "[collection][CpuSampler]")
 {
     std::vector<CpuId> cpus = {0};
+    auto reader = [](std::uint64_t) -> std::optional<std::vector<std::uint64_t>>
+    {
+        return std::vector<std::uint64_t>{0};
+    };
 
-    auto sampler = CpuSampler::create(cpus, nullptr, std::chrono::milliseconds(1));
-
-    REQUIRE_FALSE(sampler.has_value());
-    REQUIRE(sampler.error() == PmuError::kInvalidState);
+    REQUIRE_FALSE(CpuSampler::create(cpus, nullptr, [](const CpuSample&) {}, kInterval));
+    REQUIRE_FALSE(CpuSampler::create(cpus, reader, nullptr, kInterval));
 }
 
-TEST_CASE("CpuSampler samples the cycles of the threads on a CPU", "[collection][CpuSampler]")
+TEST_CASE("CpuSampler only starts when every CPU can be read", "[collection][CpuSampler]")
 {
-    if (!hasPmuAccess())
+    std::vector<CpuId> cpus = {0, 3};
+    auto ignore = [](const CpuSample&) {};
+
+    SECTION("the reading fails")
     {
-        SKIP("PMU access not permitted (perf_event_paranoid > 1)");
+        auto failing = [](std::uint64_t) -> std::optional<std::vector<std::uint64_t>>
+        {
+            return std::nullopt;
+        };
+        auto sampler = CpuSampler::create(cpus, failing, ignore, kInterval);
+        REQUIRE(sampler.has_value());
+        REQUIRE_FALSE(sampler->start());
     }
 
-    constexpr CpuId kCpu = 0;
-    std::vector<CpuId> cpus = {kCpu};
-    std::vector<CpuSample> samples;
+    SECTION("a CPU is missing from the reading")
+    {
+        auto short_reading = [](std::uint64_t) -> std::optional<std::vector<std::uint64_t>>
+        {
+            return std::vector<std::uint64_t>{0, 0};
+        };
+        auto sampler = CpuSampler::create(cpus, short_reading, ignore, kInterval);
+        REQUIRE(sampler.has_value());
+        REQUIRE_FALSE(sampler->start());
+    }
 
+    SECTION("it is already running")
+    {
+        auto reader = [](std::uint64_t) -> std::optional<std::vector<std::uint64_t>>
+        {
+            return std::vector<std::uint64_t>(4, 0);
+        };
+        auto sampler = CpuSampler::create(cpus, reader, ignore, kInterval);
+        REQUIRE(sampler.has_value());
+        REQUIRE(sampler->start());
+        REQUIRE_FALSE(sampler->start());
+    }
+}
+
+TEST_CASE("CpuSampler reports the change since the previous sample", "[collection][CpuSampler]")
+{
+    std::vector<CpuId> cpus = {0, 2};
+    std::atomic<std::uint64_t> readings = 0;
+    auto reader = [&readings](std::uint64_t) -> std::optional<std::vector<std::uint64_t>>
+    {
+        auto n = ++readings;
+        return std::vector<std::uint64_t>{n * 100, 7, n * 50};
+    };
+    std::vector<CpuSample> samples;
     auto sampler = CpuSampler::create(
-        cpus,
+        cpus, reader,
         [&samples](const CpuSample& sample)
         {
             samples.push_back(sample);
         },
-        std::chrono::milliseconds(1));
-    if (!sampler && sampler.error() == PmuError::kPermissionDenied)
-    {
-        SKIP("Counting a whole CPU needs root or a perf_event_paranoid of 0 or lower");
-    }
+        kInterval);
     REQUIRE(sampler.has_value());
-    REQUIRE(sampler->start().has_value());
-    REQUIRE(sampler->start().error() == PmuError::kInvalidState);
 
-    bool pinned = false;
-    std::thread worker(
-        [&pinned]
-        {
-            ScopedCpuPin pin(kCpu);
-            pinned = pin.pinned();
-            for (int i = 0; i < 100; ++i)
-            {
-                burnCycles();
-            }
-        });
-    worker.join();
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    REQUIRE(sampler->start());
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
     sampler->stop();
-    REQUIRE(pinned);
 
-    REQUIRE(samples.size() >= 2);
-    std::uint64_t cycles = 0;
-    for (std::size_t i = 0; i < samples.size(); ++i)
+    REQUIRE(samples.size() >= 4);
+    for (const auto& sample : samples)
     {
-        REQUIRE(samples[i].cpu_id == kCpu);
-        if (i > 0)
-        {
-            REQUIRE(samples[i].timestamp_ns > samples[i - 1].timestamp_ns);
-        }
-        cycles += samples[i].cycles;
+        REQUIRE((sample.cpu_id == 0 || sample.cpu_id == 2));
+        REQUIRE(sample.cycles == (sample.cpu_id == 0 ? 100 : 50));
     }
-    REQUIRE(cycles > 10'000'000);
 }

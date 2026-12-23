@@ -8,16 +8,14 @@
 #ifndef THREVEAL_COLLECTION_CPU_SAMPLER_HPP_
 #define THREVEAL_COLLECTION_CPU_SAMPLER_HPP_
 
-#include "threveal/collection/pmu_counter.hpp"
-#include "threveal/core/errors.hpp"
 #include "threveal/core/events.hpp"
 #include "threveal/core/types.hpp"
 
 #include <chrono>
 #include <cstdint>
-#include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stop_token>
 #include <thread>
@@ -27,7 +25,7 @@ namespace threveal::collection
 {
 
 /**
- *  Samples the cycles of everything that runs on a set of CPUs, all from one thread.
+ *  Samples how busy each of a set of CPUs was, all from one thread.
  */
 class CpuSampler
 {
@@ -38,21 +36,28 @@ class CpuSampler
     using SampleCallback = std::function<void(const core::CpuSample&)>;
 
     /**
+     *  Reads a running total of how busy every CPU is, indexed by CPU ID, at the given time.
+     */
+    using ActivityReader =
+        std::function<std::optional<std::vector<std::uint64_t>>(std::uint64_t now_ns)>;
+
+    /**
      *  Minimum allowed sampling interval.
      */
     static constexpr auto kMinInterval = std::chrono::microseconds(100);
 
     /**
-     *  Opens a cycle counter on each CPU.
+     *  Creates a sampler for the given CPUs.
      *
      *  @param      cpus      The CPUs to sample.
+     *  @param      reader    Reads the running totals, called on the sampling thread.
      *  @param      callback  Function to receive CPU samples, called on the sampling thread.
      *  @param      interval  Time between samples.
-     *  @return     A CpuSampler on success, or PmuError on failure.
+     *  @return     A CpuSampler
      */
-    [[nodiscard]] static auto create(std::span<const core::CpuId> cpus, SampleCallback callback,
-                                     std::chrono::microseconds interval)
-        -> std::expected<CpuSampler, core::PmuError>;
+    [[nodiscard]] static auto create(std::span<const core::CpuId> cpus, ActivityReader reader,
+                                     SampleCallback callback, std::chrono::microseconds interval)
+        -> std::optional<CpuSampler>;
 
     /**
      *  Destroys the sampler, stopping sampling if running.
@@ -73,9 +78,9 @@ class CpuSampler
     /**
      *  Starts sampling on a new thread.
      *
-     *  @return     Success, or PmuError if already running or a counter cannot be enabled.
+     *  @return     False if already running, or if the totals cannot be read for every CPU.
      */
-    [[nodiscard]] auto start() -> std::expected<void, core::PmuError>;
+    [[nodiscard]] auto start() -> bool;
 
     /**
      *  Stops sampling and waits for the sampling thread to finish.
@@ -84,21 +89,13 @@ class CpuSampler
 
   private:
     /**
-     *  The counter of one CPU and its value at the previous sample.
-     */
-    struct CpuCounter
-    {
-        core::CpuId cpu;
-        PmuCounter counter;
-        std::uint64_t previous = 0;
-    };
-
-    /**
      *  Everything the sampling thread uses, kept in one place that does not move.
      */
     struct State
     {
-        std::vector<CpuCounter> counters;
+        std::vector<core::CpuId> cpus;
+        std::vector<std::uint64_t> previous;
+        ActivityReader reader;
         SampleCallback callback;
         std::chrono::microseconds interval;
     };
