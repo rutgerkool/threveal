@@ -93,15 +93,15 @@ auto makeLowPerfSample(std::uint64_t timestamp_ns, std::uint32_t tid, CpuId cpu)
 }
 
 /**
- *  Adds a CPU sample with the given cycles every millisecond from one time to another.
+ *  Adds a CPU sample with the given busy time every millisecond from one time to another.
  */
 void addCpuSamples(EventStore& store, CpuId cpu, std::uint64_t from_ms, std::uint64_t to_ms,
-                   std::uint64_t cycles)
+                   std::uint64_t busy_ns)
 {
     for (auto ms = from_ms; ms <= to_ms; ++ms)
     {
         store.addCpuSample(
-            CpuSample{.timestamp_ns = ms * 1'000'000, .cpu_id = cpu, .cycles = cycles});
+            CpuSample{.timestamp_ns = ms * 1'000'000, .cpu_id = cpu, .busy_ns = busy_ns});
     }
 }
 
@@ -848,6 +848,28 @@ TEST_CASE("MigrationAnalyzer tells whether the P-core sibling was busy after an 
         addCpuSamples(store, 2, 3, 7, 1'000'000);
         REQUIRE(sibling() == SiblingActivity::kUnknown);
     }
+}
+
+TEST_CASE("MigrationAnalyzer compares the sibling's busy time with the measured time",
+          "[analysis][MigrationAnalyzer]")
+{
+    EventStore store;
+    auto topology = makeSmtTopology();
+
+    auto fast = [](std::uint64_t timestamp_ns, CpuId cpu)
+    {
+        return makePmuSample(timestamp_ns, 42, cpu, 8'000'000, 4'000'000, 0, 1000, 0);
+    };
+    store.addPmuSample(makeLowPerfSample(1'000'000, 42, 4));
+    store.addPmuSample(makeLowPerfSample(2'000'000, 42, 4));
+    store.addMigration(makeMigration(2'500'000, 42, 4, 0));
+    store.addPmuSample(fast(3'000'000, 0));
+    store.addPmuSample(fast(4'000'000, 0));
+    store.addPmuSample(fast(5'000'000, 0));
+    addCpuSamples(store, 1, 3, 5, 1'000'000);
+
+    MigrationAnalyzer analyzer(store, topology);
+    REQUIRE(analyzer.analyze().impacts[0].p_core_sibling == SiblingActivity::kBusy);
 }
 
 TEST_CASE("MigrationAnalyzer checks the P-core sibling before a P to E migration",

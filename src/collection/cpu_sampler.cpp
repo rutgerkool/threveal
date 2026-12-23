@@ -111,7 +111,7 @@ void CpuSampler::samplingLoop(State& state, const std::stop_token& stop)
             state.callback(core::CpuSample{
                 .timestamp_ns = timestamp,
                 .cpu_id = state.cpus[i],
-                .cycles = total - state.previous[i],
+                .busy_ns = total - state.previous[i],
             });
             state.previous[i] = total;
         }

@@ -101,7 +101,7 @@ auto toJson(const core::CpuSample& sample) -> json
     return json{
         {"timestamp_ns", sample.timestamp_ns},
         {"cpu_id", sample.cpu_id},
-        {"cycles", sample.cycles},
+        {"busy_ns", sample.busy_ns},
     };
 }
 
@@ -143,7 +143,7 @@ auto cpuSampleFromJson(const json& value) -> core::CpuSample
     return core::CpuSample{
         .timestamp_ns = unsignedField<std::uint64_t>(value, "timestamp_ns"),
         .cpu_id = unsignedField<core::CpuId>(value, "cpu_id"),
-        .cycles = unsignedField<std::uint64_t>(value, "cycles"),
+        .busy_ns = unsignedField<std::uint64_t>(value, "busy_ns"),
     };
 }
 

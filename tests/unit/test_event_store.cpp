@@ -128,15 +128,15 @@ TEST_CASE("EventStore keeps CPU samples sorted by timestamp", "[analysis][EventS
 {
     EventStore store;
 
-    store.addCpuSample(CpuSample{.timestamp_ns = 2000, .cpu_id = 1, .cycles = 20});
-    store.addCpuSample(CpuSample{.timestamp_ns = 1000, .cpu_id = 0, .cycles = 10});
-    store.addCpuSample(CpuSample{.timestamp_ns = 3000, .cpu_id = 0, .cycles = 30});
+    store.addCpuSample(CpuSample{.timestamp_ns = 2000, .cpu_id = 1, .busy_ns = 20});
+    store.addCpuSample(CpuSample{.timestamp_ns = 1000, .cpu_id = 0, .busy_ns = 10});
+    store.addCpuSample(CpuSample{.timestamp_ns = 3000, .cpu_id = 0, .busy_ns = 30});
 
     auto all = store.allCpuSamples();
     REQUIRE(all.size() == 3);
-    REQUIRE(all[0].cycles == 10);
-    REQUIRE(all[1].cycles == 20);
-    REQUIRE(all[2].cycles == 30);
+    REQUIRE(all[0].busy_ns == 10);
+    REQUIRE(all[1].busy_ns == 20);
+    REQUIRE(all[2].busy_ns == 30);
 }
 
 TEST_CASE("EventStore filters migrations by thread", "[analysis][EventStore]")
@@ -411,7 +411,7 @@ TEST_CASE("EventStore clear removes all events", "[analysis][EventStore]")
     store.addMigration(makeMigration(1000, 42, 0, 1));
     store.addMigration(makeMigration(2000, 42, 1, 0));
     store.addPmuSample(makePmuSample(1500, 42, 0));
-    store.addCpuSample(CpuSample{.timestamp_ns = 1500, .cpu_id = 0, .cycles = 100});
+    store.addCpuSample(CpuSample{.timestamp_ns = 1500, .cpu_id = 0, .busy_ns = 100});
 
     REQUIRE(store.migrationCount() == 2);
     REQUIRE(store.pmuSampleCount() == 1);

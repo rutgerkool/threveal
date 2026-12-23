@@ -69,7 +69,7 @@ auto makeRecording() -> Recording
         .running_ns = 60,
     });
 
-    recording.events.addCpuSample(CpuSample{.timestamp_ns = 1'500, .cpu_id = 2, .cycles = 70});
+    recording.events.addCpuSample(CpuSample{.timestamp_ns = 1'500, .cpu_id = 2, .busy_ns = 70});
     return recording;
 }
 
@@ -156,7 +156,7 @@ TEST_CASE("Recording round-trips through JSON", "[storage][recording]")
     const auto& cpu_sample = parsed->events.allCpuSamples()[0];
     REQUIRE(cpu_sample.timestamp_ns == 1'500);
     REQUIRE(cpu_sample.cpu_id == 2);
-    REQUIRE(cpu_sample.cycles == 70);
+    REQUIRE(cpu_sample.busy_ns == 70);
 }
 
 TEST_CASE("Recording keeps the physical core of each CPU", "[storage][recording]")

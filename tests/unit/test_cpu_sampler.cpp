@@ -108,6 +108,6 @@ TEST_CASE("CpuSampler reports the change since the previous sample", "[collectio
     for (const auto& sample : samples)
     {
         REQUIRE((sample.cpu_id == 0 || sample.cpu_id == 2));
-        REQUIRE(sample.cycles == (sample.cpu_id == 0 ? 100 : 50));
+        REQUIRE(sample.busy_ns == (sample.cpu_id == 0 ? 100 : 50));
     }
 }

@@ -35,12 +35,12 @@ enum class SiblingActivity : std::uint8_t
     kUnknown,
 
     /**
-     *  The sibling ran less than half as long as the thread while the P-core was measured.
+     *  The sibling was busy less than half of the time the P-core was measured.
      */
     kIdle,
 
     /**
-     *  The sibling ran at least half as long as the thread while the P-core was measured.
+     *  The sibling was busy at least half of the time the P-core was measured.
      */
     kBusy,
 };

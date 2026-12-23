@@ -248,16 +248,16 @@ TEST_CASE("recordProcess samples how busy every CPU is", "[recorder]")
         });
     REQUIRE(recording.has_value());
 
-    std::map<threveal::core::CpuId, std::uint64_t> cycles;
+    std::map<threveal::core::CpuId, std::uint64_t> busy_ns;
     for (const auto& sample : recording->events.allCpuSamples())
     {
-        cycles[sample.cpu_id] += sample.cycles;
+        busy_ns[sample.cpu_id] += sample.busy_ns;
     }
 
     auto cpu_count =
         recording->topology.getPCores().size() + recording->topology.getECores().size();
-    REQUIRE(cycles.size() == cpu_count);
-    REQUIRE(cycles[kBusyCpu] > 100'000'000);
+    REQUIRE(busy_ns.size() == cpu_count);
+    REQUIRE(busy_ns[kBusyCpu] > 400'000'000);
 }
 
 TEST_CASE("recordProcess samples a thread started during the recording", "[recorder]")

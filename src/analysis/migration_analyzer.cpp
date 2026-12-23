@@ -380,18 +380,18 @@ auto siblingActivity(std::span<const core::CpuSample> sibling_samples, const Mea
                                           &core::CpuSample::timestamp_ns);
     auto last =
         std::ranges::upper_bound(sibling_samples, side.end_ns, {}, &core::CpuSample::timestamp_ns);
-    if (first == last || side.totals.cycles == 0)
+    if (first == last || side.end_ns <= side.start_ns)
     {
         return SiblingActivity::kUnknown;
     }
 
-    std::uint64_t sibling_cycles = 0;
+    std::uint64_t busy_ns = 0;
     for (const auto& sample : std::ranges::subrange(first, last))
     {
-        sibling_cycles += sample.cycles;
+        busy_ns += sample.busy_ns;
     }
 
-    auto share = static_cast<double>(sibling_cycles) / static_cast<double>(side.totals.cycles);
+    auto share = static_cast<double>(busy_ns) / static_cast<double>(side.end_ns - side.start_ns);
     return (share >= kBusyShare) ? SiblingActivity::kBusy : SiblingActivity::kIdle;
 }
 

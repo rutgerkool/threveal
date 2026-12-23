@@ -40,9 +40,9 @@ enum class RecorderError : std::uint8_t
     kTrackerUnavailable = 2,
 
     /**
-     *  The cycle counters of the CPUs could not be opened or started.
+     *  How busy each CPU is could not be read.
      */
-    kCpuCountersUnavailable = 3,
+    kCpuActivityUnavailable = 3,
 };
 
 /**

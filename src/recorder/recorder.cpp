@@ -10,7 +10,6 @@
 #include "threveal/collection/cpu_sampler.hpp"
 #include "threveal/collection/migration_tracker.hpp"
 #include "threveal/collection/perf_event.hpp"
-#include "threveal/collection/pmu_counter.hpp"
 #include "threveal/collection/pmu_sampler.hpp"
 #include "threveal/collection/thread_discovery.hpp"
 #include "threveal/core/events.hpp"
@@ -19,7 +18,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
@@ -180,65 +178,25 @@ auto startTracker(pid_t pid, std::vector<core::MigrationEvent>& migrations)
 }
 
 /**
- *  A cycle counter for everything that runs on each CPU.
- */
-class CpuCycleCounters
-{
-  public:
-    [[nodiscard]] auto open(std::span<const core::CpuId> cpus) -> bool
-    {
-        for (auto cpu : cpus)
-        {
-            auto counter = collection::PmuCounter::createForCpu(collection::PmuEventType::kCycles,
-                                                                static_cast<int>(cpu));
-            if (!counter || !counter->enable())
-            {
-                return false;
-            }
-            counters_.emplace_back(cpu, std::move(*counter));
-        }
-        return true;
-    }
-
-    [[nodiscard]] auto read() const -> std::optional<std::vector<std::uint64_t>>
-    {
-        std::vector<std::uint64_t> totals;
-        for (const auto& [cpu, counter] : counters_)
-        {
-            auto value = counter.read();
-            if (!value)
-            {
-                return std::nullopt;
-            }
-            totals.resize(std::max<std::size_t>(totals.size(), cpu + 1));
-            totals[cpu] = *value;
-        }
-        return totals;
-    }
-
-  private:
-    std::vector<std::pair<core::CpuId, collection::PmuCounter>> counters_;
-};
-
-/**
  *  Starts sampling how busy every CPU is, appending to the given samples.
  */
-auto startCpuSampler(const core::TopologyMap& topology, CpuCycleCounters& counters,
+auto startCpuSampler(const core::TopologyMap& topology, const collection::MigrationTracker& tracker,
                      std::vector<core::CpuSample>& samples, std::chrono::microseconds interval)
     -> std::expected<collection::CpuSampler, RecorderError>
 {
     std::vector<core::CpuId> cpus(topology.getPCores().begin(), topology.getPCores().end());
     cpus.insert(cpus.end(), topology.getECores().begin(), topology.getECores().end());
-    if (!counters.open(cpus))
-    {
-        return std::unexpected(RecorderError::kCpuCountersUnavailable);
-    }
 
     auto sampler = collection::CpuSampler::create(
         cpus,
-        [&counters](std::uint64_t)
+        [&tracker](std::uint64_t now_ns) -> std::optional<std::vector<std::uint64_t>>
         {
-            return counters.read();
+            auto busy_times = tracker.readCpuBusyTimes(now_ns);
+            if (!busy_times)
+            {
+                return std::nullopt;
+            }
+            return std::move(*busy_times);
         },
         [&samples](const core::CpuSample& sample)
         {
@@ -247,7 +205,7 @@ auto startCpuSampler(const core::TopologyMap& topology, CpuCycleCounters& counte
         interval);
     if (!sampler || !sampler->start())
     {
-        return std::unexpected(RecorderError::kCpuCountersUnavailable);
+        return std::unexpected(RecorderError::kCpuActivityUnavailable);
     }
     return std::move(*sampler);
 }
@@ -337,9 +295,7 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
     }
 
     std::vector<core::CpuSample> cpu_samples;
-    CpuCycleCounters cpu_counters;
-    auto cpu_sampler =
-        startCpuSampler(*topology, cpu_counters, cpu_samples, options.sample_interval);
+    auto cpu_sampler = startCpuSampler(*topology, *tracker, cpu_samples, options.sample_interval);
     if (!cpu_sampler)
     {
         return std::unexpected(cpu_sampler.error());

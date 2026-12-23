@@ -125,8 +125,8 @@ auto describe(RecorderError error) -> std::string_view
             return "no hybrid CPU topology found (P-cores and E-cores)";
         case RecorderError::kTrackerUnavailable:
             return "could not load the eBPF migration tracker (run as root)";
-        case RecorderError::kCpuCountersUnavailable:
-            return "could not count the cycles of each CPU (run as root)";
+        case RecorderError::kCpuActivityUnavailable:
+            return "could not read how busy each CPU is";
     }
     return "unknown error";
 }

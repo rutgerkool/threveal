@@ -267,9 +267,9 @@ struct CpuSample
     CpuId cpu_id;
 
     /**
-     *  Cycles the CPU spent running code since the last sample
+     *  Nanoseconds the CPU ran tasks other than its idle task since the last sample.
      */
-    std::uint64_t cycles;
+    std::uint64_t busy_ns;
 };
 
 /**
