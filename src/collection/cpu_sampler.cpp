@@ -107,7 +107,7 @@ void CpuSampler::samplingLoop(State& state, const std::stop_token& stop)
                 continue;
             }
 
-            auto total = (*totals)[state.cpus[i]];
+            auto total = std::max((*totals)[state.cpus[i]], state.previous[i]);
             state.callback(core::CpuSample{
                 .timestamp_ns = timestamp,
                 .cpu_id = state.cpus[i],

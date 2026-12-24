@@ -9,6 +9,8 @@
 #include "threveal/core/events.hpp"
 #include "threveal/core/types.hpp"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
@@ -110,4 +112,36 @@ TEST_CASE("CpuSampler reports the change since the previous sample", "[collectio
         REQUIRE((sample.cpu_id == 0 || sample.cpu_id == 2));
         REQUIRE(sample.busy_ns == (sample.cpu_id == 0 ? 100 : 50));
     }
+}
+
+TEST_CASE("CpuSampler never reports a busy time that goes backwards", "[collection][CpuSampler]")
+{
+    std::vector<CpuId> cpus = {0};
+    std::atomic<std::size_t> readings = 0;
+    auto reader = [&readings](std::uint64_t) -> std::optional<std::vector<std::uint64_t>>
+    {
+        constexpr std::array<std::uint64_t, 3> kBusyTimes = {1000, 900, 1100};
+        auto n = std::min<std::size_t>(readings++, kBusyTimes.size() - 1);
+        return std::vector<std::uint64_t>{kBusyTimes.at(n)};
+    };
+    std::vector<CpuSample> samples;
+    auto sampler = CpuSampler::create(
+        cpus, reader,
+        [&samples](const CpuSample& sample)
+        {
+            samples.push_back(sample);
+        },
+        kInterval);
+    REQUIRE(sampler.has_value());
+
+    REQUIRE(sampler->start());
+    while (readings < 3)
+    {
+        std::this_thread::sleep_for(kInterval);
+    }
+    sampler->stop();
+
+    REQUIRE(samples.size() >= 2);
+    REQUIRE(samples[0].busy_ns == 0);
+    REQUIRE(samples[1].busy_ns == 100);
 }
