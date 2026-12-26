@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -97,6 +98,14 @@ class TopologyMap
      *              Returns false if SMT data is unavailable or CPUs are invalid.
      */
     [[nodiscard]] auto isSmtSibling(CpuId cpu_a, CpuId cpu_b) const noexcept -> bool;
+
+    /**
+     *  Finds the SMT (hyperthreading) sibling of a CPU.
+     *
+     *  @param      cpu_id  The logical CPU identifier.
+     *  @return     The other logical CPU on the same physical core
+     */
+    [[nodiscard]] auto smtSiblingOf(CpuId cpu_id) const noexcept -> std::optional<CpuId>;
 
     /**
      *  Retrieves the physical core of each CPU.

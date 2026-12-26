@@ -586,6 +586,20 @@ TEST_CASE("TopologyMap isSmtSibling with physical core IDs", "[topology][Topolog
     }
 }
 
+TEST_CASE("TopologyMap finds the SMT sibling of a CPU", "[topology][TopologyMap][smt]")
+{
+    std::vector<CpuId> p_cores = {0, 1, 2, 3};
+    std::vector<CpuId> e_cores = {4, 5};
+    std::vector<CpuId> core_ids = {0, 0, 4, 4, 8, 9};
+    TopologyMap map(p_cores, e_cores, core_ids);
+
+    REQUIRE(map.smtSiblingOf(0) == 1);
+    REQUIRE(map.smtSiblingOf(3) == 2);
+    REQUIRE_FALSE(map.smtSiblingOf(4).has_value());
+    REQUIRE_FALSE(map.smtSiblingOf(6).has_value());
+    REQUIRE_FALSE(TopologyMap(p_cores, e_cores).smtSiblingOf(0).has_value());
+}
+
 TEST_CASE("TopologyMap returns the physical core IDs it was given", "[topology][TopologyMap][smt]")
 {
     std::vector<CpuId> p_cores = {0, 1};

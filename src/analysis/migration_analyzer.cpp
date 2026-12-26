@@ -106,22 +106,6 @@ auto groupSamplesByCpu(std::span<const core::CpuSample> samples) -> SamplesByCpu
 }
 
 /**
- *  Returns the hyper-threading sibling of a CPU, if it has one.
- */
-auto smtSiblingOf(const core::TopologyMap& topology, core::CpuId cpu) -> std::optional<core::CpuId>
-{
-    auto cpu_count = static_cast<core::CpuId>(topology.getPhysicalCoreIds().size());
-    for (core::CpuId other = 0; other < cpu_count; ++other)
-    {
-        if (topology.isSmtSibling(cpu, other))
-        {
-            return other;
-        }
-    }
-    return std::nullopt;
-}
-
-/**
  *  Returns the samples of the sibling of the P-core a migration leaves or moves to
  */
 auto pCoreSiblingSamples(const core::MigrationEvent& migration, const core::TopologyMap& topology,
@@ -135,7 +119,7 @@ auto pCoreSiblingSamples(const core::MigrationEvent& migration, const core::Topo
     }
 
     auto p_core = (type == core::MigrationType::kPToE) ? migration.src_cpu : migration.dst_cpu;
-    auto sibling = smtSiblingOf(topology, p_core);
+    auto sibling = topology.smtSiblingOf(p_core);
     if (!sibling)
     {
         return std::nullopt;
