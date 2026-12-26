@@ -84,29 +84,6 @@ auto PmuCounter::create(PmuEventType event, pid_t tid, int cpu)
     return counter;
 }
 
-auto PmuCounter::createForCpu(PmuEventType event, int cpu)
-    -> std::expected<PmuCounter, core::PmuError>
-{
-    if (cpu < 0)
-    {
-        return std::unexpected(core::PmuError::kInvalidTarget);
-    }
-
-    FdArray fds{};
-    fds.fill(kInvalidFd);
-
-    PmuCounter counter{fds, event};
-
-    auto attr = makeEventAttr(event, kDefaultPmuType, CountedCode::kUserAndKernel);
-    counter.fds_.at(0) = perfEventOpen(&attr, -1, cpu, -1, 0);
-    if (counter.fds_.at(0) < 0)
-    {
-        return std::unexpected(errnoToPmuError(errno));
-    }
-
-    return counter;
-}
-
 auto PmuCounter::read() const -> std::expected<std::uint64_t, core::PmuError>
 {
     if (!isValid())
