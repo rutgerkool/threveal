@@ -7,11 +7,44 @@
 
 #include "threveal/analysis/placement_profile.hpp"
 
+#include "threveal/analysis/event_store.hpp"
+#include "threveal/core/events.hpp"
+#include "threveal/core/topology.hpp"
+#include "threveal/core/types.hpp"
+
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <optional>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace threveal::analysis
 {
+
+namespace
+{
+
+/**
+ *  Decides where a thread ran during one sample interval.
+ */
+auto placementOf(core::CpuId cpu, const core::TopologyMap& topology) -> std::optional<Placement>
+{
+    auto type = topology.getCoreType(cpu);
+    if (!type)
+    {
+        return std::nullopt;
+    }
+    if (*type == core::CoreType::kECore)
+    {
+        return Placement::kECore;
+    }
+
+    return Placement::kPCoreUnknown;
+}
+
+}  // namespace
 
 auto PlacementTime::instructionsPerSecond() const noexcept -> std::optional<double>
 {
@@ -27,6 +60,44 @@ auto PlacementTime::instructionsPerSecond() const noexcept -> std::optional<doub
 auto ThreadPlacement::at(Placement placement) const noexcept -> const PlacementTime&
 {
     return placements.at(static_cast<std::size_t>(placement));
+}
+
+auto profilePlacement(const EventStore& store, const core::TopologyMap& topology)
+    -> std::vector<ThreadPlacement>
+{
+    std::map<std::uint32_t, ThreadPlacement> by_thread;
+    std::unordered_map<std::uint32_t, std::uint64_t> previous_ns;
+    for (const auto& sample : store.allPmuSamples())
+    {
+        auto previous = previous_ns.find(sample.tid);
+        if (previous == previous_ns.end())
+        {
+            previous_ns.emplace(sample.tid, sample.timestamp_ns);
+            continue;
+        }
+
+        auto start_ns = std::exchange(previous->second, sample.timestamp_ns);
+        auto placement = placementOf(sample.cpu_id, topology);
+        if (!placement || sample.timestamp_ns <= start_ns)
+        {
+            continue;
+        }
+
+        auto& thread = by_thread[sample.tid];
+        thread.tid = sample.tid;
+        auto& time = thread.placements.at(static_cast<std::size_t>(*placement));
+        time.running_ns += sample.running_ns;
+        time.instructions += sample.instructions;
+        time.cycles += sample.cycles;
+    }
+
+    std::vector<ThreadPlacement> profile;
+    profile.reserve(by_thread.size());
+    for (auto& [tid, thread] : by_thread)
+    {
+        profile.push_back(thread);
+    }
+    return profile;
 }
 
 }  // namespace threveal::analysis

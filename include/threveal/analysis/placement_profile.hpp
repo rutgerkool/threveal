@@ -8,10 +8,14 @@
 #ifndef THREVEAL_ANALYSIS_PLACEMENT_PROFILE_HPP_
 #define THREVEAL_ANALYSIS_PLACEMENT_PROFILE_HPP_
 
+#include "threveal/analysis/event_store.hpp"
+#include "threveal/core/topology.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 namespace threveal::analysis
 {
@@ -80,6 +84,16 @@ struct ThreadPlacement
      */
     [[nodiscard]] auto at(Placement placement) const noexcept -> const PlacementTime&;
 };
+
+/**
+ *  Works out where every thread ran, from its samples.
+ *
+ *  @param      store     The recorded samples.
+ *  @param      topology  The CPU topology of the recording.
+ *  @return     One entry per sampled thread, ordered by thread ID.
+ */
+[[nodiscard]] auto profilePlacement(const EventStore& store, const core::TopologyMap& topology)
+    -> std::vector<ThreadPlacement>;
 
 }  // namespace threveal::analysis
 
