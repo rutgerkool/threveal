@@ -8,7 +8,6 @@
 #include "threveal/output/text_report.hpp"
 
 #include "threveal/analysis/migration_analyzer.hpp"
-#include "threveal/analysis/recommendation.hpp"
 #include "threveal/core/events.hpp"
 
 #include <algorithm>
@@ -17,7 +16,6 @@
 #include <fmt/format.h>
 #include <iterator>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 
@@ -27,31 +25,7 @@ namespace threveal::output
 namespace
 {
 
-using analysis::AffinityRecommendation;
-
 constexpr double kNsPerSecond = 1e9;
-constexpr std::size_t kLineWidth = 80;
-
-/**
- *  Names a recommendation the way a person would say it.
- */
-auto describe(AffinityRecommendation recommendation) -> std::string_view
-{
-    switch (recommendation)
-    {
-        case AffinityRecommendation::kNone:
-            return "No change";
-        case AffinityRecommendation::kPinToPCores:
-            return "Pin to P-cores";
-        case AffinityRecommendation::kPinToECores:
-            return "Pin to E-cores";
-        case AffinityRecommendation::kReduceMigrations:
-            return "Reduce migrations";
-        case AffinityRecommendation::kInvestigateFurther:
-            return "Investigate further";
-    }
-    return "Unknown";
-}
 
 /**
  *  Formats an average that only exists when at least one migration contributed to it.
@@ -63,58 +37,6 @@ auto averageOrDash(double average, std::uint32_t count) -> std::string
         return "-";
     }
     return fmt::format("{:+.3f}", average);
-}
-
-/**
- *  Counts the columns UTF-8 text takes up, so that an arrow counts as one.
- */
-auto columns(std::string_view text) -> std::size_t
-{
-    return static_cast<std::size_t>(
-        std::ranges::count_if(text,
-                              [](char byte)
-                              {
-                                  return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U;
-                              }));
-}
-
-/**
- *  Appends text word-wrapped to the line width, every line starting with the indent.
- */
-void appendWrapped(std::string& out, std::string_view text, std::string_view indent)
-{
-    std::size_t column = 0;
-    std::size_t pos = 0;
-    while (pos < text.size())
-    {
-        auto end = text.find(' ', pos);
-        auto word = text.substr(pos, end == std::string_view::npos ? text.size() - pos : end - pos);
-        pos = end == std::string_view::npos ? text.size() : end + 1;
-        if (word.empty())
-        {
-            continue;
-        }
-
-        auto width = columns(word);
-        if (column > 0 && column + 1 + width > kLineWidth)
-        {
-            out += '\n';
-            column = 0;
-        }
-        if (column == 0)
-        {
-            out += indent;
-            column = columns(indent);
-        }
-        else
-        {
-            out += ' ';
-            ++column;
-        }
-        out += word;
-        column += width;
-    }
-    out += '\n';
 }
 
 void appendOverview(std::string& out, const analysis::AnalysisResult& result,
@@ -270,42 +192,16 @@ void appendThreads(std::string& out, const analysis::AnalysisResult& result)
     }
 }
 
-void appendRecommendations(std::string& out,
-                           std::span<const analysis::ThreadRecommendation> recommendations)
-{
-    out += "\nRecommendations\n";
-
-    bool any = false;
-    for (const auto& recommendation : recommendations)
-    {
-        if (recommendation.recommendation == AffinityRecommendation::kNone)
-        {
-            continue;
-        }
-        fmt::format_to(std::back_inserter(out), "  {} ({}): {}\n", recommendation.tid,
-                       recommendation.comm, describe(recommendation.recommendation));
-        appendWrapped(out, recommendation.explanation, "    ");
-        any = true;
-    }
-
-    if (!any)
-    {
-        out += "  No affinity changes recommended.\n";
-    }
-}
-
 }  // namespace
 
-auto formatTextReport(const analysis::AnalysisResult& result,
-                      std::span<const analysis::ThreadRecommendation> recommendations,
-                      std::uint64_t duration_ns) -> std::string
+auto formatTextReport(const analysis::AnalysisResult& result, std::uint64_t duration_ns)
+    -> std::string
 {
     std::string out;
     appendOverview(out, result, duration_ns);
     appendTypeStats(out, result);
     appendSiblingStats(out, result);
     appendThreads(out, result);
-    appendRecommendations(out, recommendations);
     return out;
 }
 

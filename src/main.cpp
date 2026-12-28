@@ -6,7 +6,6 @@
  */
 
 #include "threveal/analysis/migration_analyzer.hpp"
-#include "threveal/analysis/recommendation.hpp"
 #include "threveal/collection/thread_cpu.hpp"
 #include "threveal/core/topology.hpp"
 #include "threveal/core/types.hpp"
@@ -229,11 +228,7 @@ auto runAnalyze(const std::string& path) -> int
 
     threveal::analysis::MigrationAnalyzer analyzer(recording->events, recording->topology);
     auto result = analyzer.analyze();
-    threveal::analysis::RecommendationEngine engine(recording->duration_ns);
-    auto recommendations = engine.analyze(result.thread_stats);
-
-    fmt::print("{}",
-               threveal::output::formatTextReport(result, recommendations, recording->duration_ns));
+    fmt::print("{}", threveal::output::formatTextReport(result, recording->duration_ns));
     return kExitSuccess;
 }
 
