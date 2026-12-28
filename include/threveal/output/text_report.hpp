@@ -9,9 +9,11 @@
 #define THREVEAL_OUTPUT_TEXT_REPORT_HPP_
 
 #include "threveal/analysis/migration_analyzer.hpp"
+#include "threveal/analysis/placement_profile.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 
 namespace threveal::output
@@ -32,10 +34,13 @@ inline constexpr std::uint32_t kMinComparedMigrations = 5;
  *
  *  @param      result       The analysis of a recording.
  *  @param      duration_ns  How long the recording lasted.
+ *  @param      placement    Where each thread ran.
  *  @return     The report, ending in a newline.
  */
 [[nodiscard]] auto formatTextReport(const analysis::AnalysisResult& result,
-                                    std::uint64_t duration_ns) -> std::string;
+                                    std::uint64_t duration_ns,
+                                    std::span<const analysis::ThreadPlacement> placement = {})
+    -> std::string;
 
 }  // namespace threveal::output
 

@@ -8,14 +8,17 @@
 #include "threveal/output/text_report.hpp"
 
 #include "threveal/analysis/migration_analyzer.hpp"
+#include "threveal/analysis/placement_profile.hpp"
 #include "threveal/core/events.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fmt/format.h>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -56,6 +59,51 @@ void appendOverview(std::string& out, const analysis::AnalysisResult& result,
     fmt::format_to(std::back_inserter(out),
                    "Migrations: {} recorded, {} correlated with performance samples ({:.0f}%)\n",
                    result.total_migrations, result.correlated_migrations, correlated_percent);
+}
+
+/**
+ *  Shows how long all threads together ran in each placement, and how fast.
+ */
+void appendPlacement(std::string& out, std::span<const analysis::ThreadPlacement> placement)
+{
+    constexpr std::array<std::string_view, analysis::kPlacementCount> kLabels{
+        "E-core", "P-core alone", "P-core shared", "P-core, sibling unknown"};
+    constexpr double kPercent = 100.0;
+
+    std::array<analysis::PlacementTime, analysis::kPlacementCount> totals{};
+    std::uint64_t total_ns = 0;
+    for (const auto& thread : placement)
+    {
+        for (std::size_t i = 0; i < totals.size(); ++i)
+        {
+            const auto& time = thread.placements.at(i);
+            totals.at(i).running_ns += time.running_ns;
+            totals.at(i).instructions += time.instructions;
+            total_ns += time.running_ns;
+        }
+    }
+    if (total_ns == 0)
+    {
+        return;
+    }
+
+    out += "\nWhere the threads ran (all threads together)\n";
+    fmt::format_to(std::back_inserter(out), "  {:<24}{:>10}{:>8}{:>12}\n", "Placement", "Time",
+                   "Share", "G instr/s");
+    for (std::size_t i = 0; i < totals.size(); ++i)
+    {
+        const auto& time = totals.at(i);
+        if (time.running_ns == 0)
+        {
+            continue;
+        }
+        auto share =
+            kPercent * static_cast<double>(time.running_ns) / static_cast<double>(total_ns);
+        auto speed = time.instructionsPerSecond().value_or(0.0) / kNsPerSecond;
+        fmt::format_to(std::back_inserter(out), "  {:<24}{:>8.2f} s{:>7.0f}%{:>12.2f}\n",
+                       kLabels.at(i), static_cast<double>(time.running_ns) / kNsPerSecond, share,
+                       speed);
+    }
 }
 
 /**
@@ -194,11 +242,12 @@ void appendThreads(std::string& out, const analysis::AnalysisResult& result)
 
 }  // namespace
 
-auto formatTextReport(const analysis::AnalysisResult& result, std::uint64_t duration_ns)
-    -> std::string
+auto formatTextReport(const analysis::AnalysisResult& result, std::uint64_t duration_ns,
+                      std::span<const analysis::ThreadPlacement> placement) -> std::string
 {
     std::string out;
     appendOverview(out, result, duration_ns);
+    appendPlacement(out, placement);
     appendTypeStats(out, result);
     appendSiblingStats(out, result);
     appendThreads(out, result);

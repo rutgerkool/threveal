@@ -6,6 +6,7 @@
  */
 
 #include "threveal/analysis/migration_analyzer.hpp"
+#include "threveal/analysis/placement_profile.hpp"
 #include "threveal/core/events.hpp"
 #include "threveal/output/text_report.hpp"
 
@@ -19,6 +20,7 @@ using threveal::analysis::AnalysisResult;
 using threveal::analysis::MigrationTypeStats;
 using threveal::analysis::SiblingActivity;
 using threveal::analysis::SiblingStats;
+using threveal::analysis::ThreadPlacement;
 using threveal::analysis::ThreadStatistics;
 using threveal::core::MigrationType;
 using threveal::output::formatTextReport;
@@ -83,6 +85,37 @@ TEST_CASE("Text report of an empty recording", "[output][text_report]")
     REQUIRE_FALSE(contains(report, "By P-core sibling"));
     REQUIRE_FALSE(contains(report, "Threads with the most migrations"));
     REQUIRE(report.ends_with('\n'));
+}
+
+TEST_CASE("Text report shows where the threads ran", "[output][text_report]")
+{
+    std::vector<ThreadPlacement> placement(2);
+    placement[0].tid = 1;
+    placement[0].placements[0] = {
+        .running_ns = 3'000'000'000, .instructions = 6'000'000'000, .cycles = 9'000'000'000};
+    placement[0].placements[1] = {
+        .running_ns = 1'000'000'000, .instructions = 2'500'000'000, .cycles = 4'000'000'000};
+    placement[1].tid = 2;
+    placement[1].placements[0] = {
+        .running_ns = 1'000'000'000, .instructions = 2'200'000'000, .cycles = 3'000'000'000};
+    placement[1].placements[2] = {
+        .running_ns = 1'000'000'000, .instructions = 2'100'000'000, .cycles = 4'000'000'000};
+
+    auto report = formatTextReport(AnalysisResult{}, kDuration, placement);
+
+    REQUIRE(contains(report, "Where the threads ran (all threads together)"));
+    REQUIRE(contains(report, "  Placement                     Time   Share   G instr/s"));
+    REQUIRE(contains(report, "  E-core                      4.00 s     67%        2.05"));
+    REQUIRE(contains(report, "  P-core alone                1.00 s     17%        2.50"));
+    REQUIRE(contains(report, "  P-core shared               1.00 s     17%        2.10"));
+    REQUIRE_FALSE(contains(report, "sibling unknown"));
+}
+
+TEST_CASE("Text report leaves out where threads ran without a profile", "[output][text_report]")
+{
+    auto report = formatTextReport(AnalysisResult{}, kDuration);
+
+    REQUIRE_FALSE(contains(report, "Where the threads ran"));
 }
 
 TEST_CASE("Text report overview and migration types", "[output][text_report]")
