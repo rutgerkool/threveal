@@ -23,6 +23,7 @@ using threveal::analysis::PlacementTime;
 using threveal::analysis::profilePlacement;
 using threveal::analysis::ThreadPlacement;
 using threveal::core::CpuId;
+using threveal::core::CpuSample;
 using threveal::core::PmuSample;
 using threveal::core::TopologyMap;
 
@@ -61,6 +62,19 @@ void addThreadSample(EventStore& store, std::uint32_t tid, CpuId cpu, std::uint6
 }
 
 /**
+ *  Adds a CPU sample every given number of milliseconds, busy for the given share of each.
+ */
+void addCpuSamples(EventStore& store, CpuId cpu, std::uint64_t to_ms, std::uint64_t every_ms,
+                   double busy_share)
+{
+    for (std::uint64_t ms = 0; ms <= to_ms; ms += every_ms)
+    {
+        auto busy_ns = static_cast<std::uint64_t>(busy_share * static_cast<double>(every_ms * kMs));
+        store.addCpuSample(CpuSample{.timestamp_ns = ms * kMs, .cpu_id = cpu, .busy_ns = busy_ns});
+    }
+}
+
+/**
  *  Records a thread running on one CPU from 1 to 5 ms, and returns where it ran.
  */
 auto placeThreadOn(EventStore& store, CpuId cpu)
@@ -89,8 +103,32 @@ TEST_CASE("profilePlacement tells the kind of core a thread ran on", "[analysis]
         REQUIRE(thread.at(Placement::kECore).cycles == 16'000'000);
     }
 
-    SECTION("a P-core")
+    SECTION("a P-core with an idle sibling")
     {
+        addCpuSamples(store, 1, 6, 1, 0.1);
+        auto thread = placeThreadOn(store, 0);
+        REQUIRE(thread.at(Placement::kPCoreAlone).running_ns == 4 * kMs);
+        REQUIRE(thread.at(Placement::kPCoreShared).running_ns == 0);
+    }
+
+    SECTION("a P-core with a busy sibling")
+    {
+        addCpuSamples(store, 1, 6, 1, 0.9);
+        auto thread = placeThreadOn(store, 0);
+        REQUIRE(thread.at(Placement::kPCoreShared).running_ns == 4 * kMs);
+        REQUIRE(thread.at(Placement::kPCoreAlone).running_ns == 0);
+    }
+
+    SECTION("a P-core whose sibling was busy exactly half of the time")
+    {
+        addCpuSamples(store, 3, 6, 1, 0.5);
+        auto thread = placeThreadOn(store, 2);
+        REQUIRE(thread.at(Placement::kPCoreShared).running_ns == 4 * kMs);
+    }
+
+    SECTION("a P-core whose sibling was not sampled")
+    {
+        addCpuSamples(store, 3, 6, 1, 0.9);
         auto thread = placeThreadOn(store, 0);
         REQUIRE(thread.at(Placement::kPCoreUnknown).running_ns == 4 * kMs);
         REQUIRE(thread.at(Placement::kECore).running_ns == 0);
