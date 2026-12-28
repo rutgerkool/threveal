@@ -17,7 +17,6 @@
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <ranges>
 #include <span>
 #include <unordered_map>
 #include <utility>
@@ -30,28 +29,43 @@ namespace
 {
 
 constexpr double kSharedBusyShare = 0.5;
+constexpr double kMinCoveredShare = 0.5;
 
 /**
- *  Computes which share of a time range a CPU was busy, from the samples taken in it.
+ *  Computes which share of a time range a CPU was busy, from its time-ordered samples.
  *
- *  @return     The busy share, or std::nullopt if no sample was taken in the range.
+ *  @return     The busy share, or std::nullopt if the samples cover less than half the range.
  */
 auto busyShare(std::span<const core::CpuSample> samples, std::uint64_t start_ns,
                std::uint64_t end_ns) -> std::optional<double>
 {
     auto first = std::ranges::upper_bound(samples, start_ns, {}, &core::CpuSample::timestamp_ns);
-    auto last = std::ranges::upper_bound(samples, end_ns, {}, &core::CpuSample::timestamp_ns);
-    if (first == last)
+    auto index = std::max<std::size_t>(static_cast<std::size_t>(first - samples.begin()), 1);
+
+    double busy_ns = 0.0;
+    double covered_ns = 0.0;
+    for (; index < samples.size() && samples[index - 1].timestamp_ns < end_ns; ++index)
+    {
+        auto from = samples[index - 1].timestamp_ns;
+        auto to = samples[index].timestamp_ns;
+        auto overlap_from = std::max(from, start_ns);
+        auto overlap_to = std::min(to, end_ns);
+        if (overlap_to <= overlap_from)
+        {
+            continue;
+        }
+
+        auto overlap = static_cast<double>(overlap_to - overlap_from);
+        busy_ns +=
+            static_cast<double>(samples[index].busy_ns) * overlap / static_cast<double>(to - from);
+        covered_ns += overlap;
+    }
+
+    if (covered_ns < kMinCoveredShare * static_cast<double>(end_ns - start_ns))
     {
         return std::nullopt;
     }
-
-    std::uint64_t busy_ns = 0;
-    for (const auto& sample : std::ranges::subrange(first, last))
-    {
-        busy_ns += sample.busy_ns;
-    }
-    return static_cast<double>(busy_ns) / static_cast<double>(end_ns - start_ns);
+    return busy_ns / covered_ns;
 }
 
 /**

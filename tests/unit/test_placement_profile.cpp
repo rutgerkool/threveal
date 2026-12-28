@@ -135,6 +135,40 @@ TEST_CASE("profilePlacement tells the kind of core a thread ran on", "[analysis]
     }
 }
 
+TEST_CASE("profilePlacement counts the part of a CPU sample that overlaps", "[analysis][placement]")
+{
+    EventStore store;
+
+    SECTION("a busy sibling")
+    {
+        addCpuSamples(store, 1, 6, 2, 0.9);
+        auto thread = placeThreadOn(store, 0);
+        REQUIRE(thread.at(Placement::kPCoreShared).running_ns == 4 * kMs);
+        REQUIRE(thread.at(Placement::kPCoreUnknown).running_ns == 0);
+    }
+
+    SECTION("a mostly idle sibling")
+    {
+        addCpuSamples(store, 1, 6, 2, 0.4);
+        auto thread = placeThreadOn(store, 0);
+        REQUIRE(thread.at(Placement::kPCoreAlone).running_ns == 4 * kMs);
+        REQUIRE(thread.at(Placement::kPCoreUnknown).running_ns == 0);
+    }
+}
+
+TEST_CASE("profilePlacement leaves the sibling unknown when samples cover too little",
+          "[analysis][placement]")
+{
+    EventStore store;
+    store.addCpuSample(CpuSample{.timestamp_ns = 0, .cpu_id = 1, .busy_ns = 0});
+    store.addCpuSample(CpuSample{.timestamp_ns = 2'200'000, .cpu_id = 1, .busy_ns = 2'200'000});
+
+    auto thread = placeThreadOn(store, 0);
+
+    REQUIRE(thread.at(Placement::kPCoreShared).running_ns == kMs);
+    REQUIRE(thread.at(Placement::kPCoreUnknown).running_ns == 3 * kMs);
+}
+
 TEST_CASE("profilePlacement keeps threads apart", "[analysis][placement]")
 {
     EventStore store;
