@@ -109,7 +109,6 @@ add_library(threveal_core STATIC
   src/analysis/migration_analyzer.cpp
   src/analysis/placement_profile.cpp
   src/analysis/pmu_interpolation.cpp
-  src/analysis/recommendation.cpp
   src/analysis/time_windows.cpp
   src/storage/recording.cpp
   src/output/text_report.cpp
@@ -292,14 +291,6 @@ if(THREVEAL_ENABLE_TESTING)
     Catch2::Catch2WithMain
   )
 
-  add_executable(test_recommendation
-    tests/unit/test_recommendation.cpp
-  )
-  target_link_libraries(test_recommendation PRIVATE
-    threveal_core
-    Catch2::Catch2WithMain
-  )
-
   add_test(NAME topology_tests COMMAND test_topology)
   add_test(NAME events_tests COMMAND test_events)
   add_test(NAME event_store_tests COMMAND test_event_store)
@@ -317,7 +308,6 @@ if(THREVEAL_ENABLE_TESTING)
   add_test(NAME placement_profile_tests COMMAND test_placement_profile)
   add_test(NAME recording_tests COMMAND test_recording)
   add_test(NAME text_report_tests COMMAND test_text_report)
-  add_test(NAME recommendation_tests COMMAND test_recommendation)
 
   if(THREVEAL_ENABLE_BPF)
     add_executable(test_ebpf_loader
@@ -351,7 +341,7 @@ if(THREVEAL_ENABLE_TESTING)
 
   # Configure AddressSanitizer to work correctly with ctest
   if(THREVEAL_ENABLE_SANITIZERS)
-    set_tests_properties(topology_tests events_tests event_store_tests errors_tests pmu_counter_tests pmu_group_tests pmu_sampler_tests cpu_sampler_tests perf_event_tests thread_cpu_tests thread_discovery_tests migration_analyzer_tests pmu_interpolation_tests time_windows_tests placement_profile_tests recording_tests text_report_tests recommendation_tests PROPERTIES
+    set_tests_properties(topology_tests events_tests event_store_tests errors_tests pmu_counter_tests pmu_group_tests pmu_sampler_tests cpu_sampler_tests perf_event_tests thread_cpu_tests thread_discovery_tests migration_analyzer_tests pmu_interpolation_tests time_windows_tests placement_profile_tests recording_tests text_report_tests PROPERTIES
       ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0"
     )
   endif()
