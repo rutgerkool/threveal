@@ -18,8 +18,6 @@ It is developed and tested on an i7-13700H (6 P-cores with hyper-threading, 8 E-
 - P→E and E→P migrations split by whether the other hyper-thread of the P-core was busy.
 - The threads that migrated most.
 
-The recommendations at the end of the report are being reworked. Don't act on them yet.
-
 ## Requirements
 
 - An Intel hybrid CPU.
