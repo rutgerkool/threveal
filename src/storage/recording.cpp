@@ -20,6 +20,7 @@
 #include <ios>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
@@ -165,7 +166,13 @@ auto recordingFromJson(const json& value) -> std::expected<Recording, RecordingE
         .topology = topologyFromJson(value.at("topology")),
         .duration_ns = unsignedField<std::uint64_t>(value, "duration_ns"),
         .events = {},
+        .thread_names = {},
     };
+    for (const auto& thread : value.at("threads"))
+    {
+        recording.thread_names.emplace(unsignedField<std::uint32_t>(thread, "tid"),
+                                       thread.at("name").get<std::string>());
+    }
     for (const auto& migration : value.at("migrations"))
     {
         recording.events.addMigration(migrationFromJson(migration));
@@ -185,6 +192,12 @@ auto recordingFromJson(const json& value) -> std::expected<Recording, RecordingE
 
 auto serializeRecording(const Recording& recording) -> std::string
 {
+    auto threads = json::array();
+    for (const auto& [tid, name] : recording.thread_names)
+    {
+        threads.push_back(json{{"tid", tid}, {"name", name}});
+    }
+
     auto migrations = json::array();
     for (const auto& migration : recording.events.allMigrations())
     {
@@ -211,6 +224,7 @@ auto serializeRecording(const Recording& recording) -> std::string
          {{"p_cores", recording.topology.getPCores()},
           {"e_cores", recording.topology.getECores()},
           {"physical_core_ids", recording.topology.getPhysicalCoreIds()}}},
+        {"threads", std::move(threads)},
         {"migrations", std::move(migrations)},
         {"samples", std::move(samples)},
         {"cpu_samples", std::move(cpu_samples)},

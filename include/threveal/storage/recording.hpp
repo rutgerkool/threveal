@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <string_view>
 
@@ -52,7 +53,8 @@ enum class RecordingError : std::uint8_t
 };
 
 /**
- *  A profiling session: the machine's topology, its duration and the recorded events.
+ *  A profiling session: the machine's topology, its duration, the recorded events and the
+ *  names of the recorded threads.
  */
 struct Recording
 {
@@ -70,6 +72,11 @@ struct Recording
      *  Migrations, PMU samples and CPU samples captured during the session.
      */
     analysis::EventStore events;
+
+    /**
+     *  The name of each recorded thread, by thread ID.
+     */
+    std::map<std::uint32_t, std::string> thread_names;
 };
 
 /**

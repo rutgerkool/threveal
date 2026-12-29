@@ -310,6 +310,7 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
         .topology = std::move(*topology),
         .duration_ns = static_cast<std::uint64_t>(duration.count()),
         .events = {},
+        .thread_names = {},
     };
     addInTimeOrder(std::move(migrations),
                    [&recording](const core::MigrationEvent& migration)

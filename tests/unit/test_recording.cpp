@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -45,6 +46,7 @@ auto makeRecording() -> Recording
         .topology = TopologyMap{p_cores, e_cores},
         .duration_ns = 5'000'000'000,
         .events = {},
+        .thread_names = {{42, "worker"}, {43, "io"}},
     };
 
     MigrationEvent migration{
@@ -74,15 +76,16 @@ auto makeRecording() -> Recording
 }
 
 /**
- *  Builds the JSON text of a recording with the given migrations and samples arrays.
+ *  Builds the JSON text of a recording with the given migrations, samples and threads arrays.
  */
-auto recordingJson(std::string_view migrations, std::string_view samples) -> std::string
+auto recordingJson(std::string_view migrations, std::string_view samples,
+                   std::string_view threads = "[]") -> std::string
 {
     return std::string(R"({"format":"threveal-recording","version":1,"duration_ns":1,)"
                        R"("topology":{"p_cores":[0],"e_cores":[12],"physical_core_ids":[]},)"
-                       R"("migrations":)") +
-           std::string(migrations) + R"(,"samples":)" + std::string(samples) +
-           R"(,"cpu_samples":[]})";
+                       R"("threads":)") +
+           std::string(threads) + R"(,"migrations":)" + std::string(migrations) + R"(,"samples":)" +
+           std::string(samples) + R"(,"cpu_samples":[]})";
 }
 
 /**
@@ -157,6 +160,9 @@ TEST_CASE("Recording round-trips through JSON", "[storage][recording]")
     REQUIRE(cpu_sample.timestamp_ns == 1'500);
     REQUIRE(cpu_sample.cpu_id == 2);
     REQUIRE(cpu_sample.busy_ns == 70);
+
+    REQUIRE(parsed->thread_names ==
+            std::map<std::uint32_t, std::string>{{42, "worker"}, {43, "io"}});
 }
 
 TEST_CASE("Recording keeps the physical core of each CPU", "[storage][recording]")
@@ -242,6 +248,12 @@ TEST_CASE("Recording rejects malformed input", "[storage][recording]")
     SECTION("number written as a string")
     {
         REQUIRE(parseRecording(recordingJson(migration("\"1\""), "[]")).error() ==
+                RecordingError::kMalformed);
+    }
+
+    SECTION("thread name that is not a string")
+    {
+        REQUIRE(parseRecording(recordingJson("[]", "[]", R"([{"tid":1,"name":5}])")).error() ==
                 RecordingError::kMalformed);
     }
 }
