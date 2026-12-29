@@ -11,7 +11,9 @@
 #include <charconv>
 #include <expected>
 #include <filesystem>
+#include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <sys/types.h>
 #include <system_error>
@@ -50,6 +52,17 @@ auto listThreads(pid_t pid) -> std::expected<std::vector<pid_t>, std::error_code
 
     std::ranges::sort(tids);
     return tids;
+}
+
+auto readThreadName(pid_t pid, pid_t tid) -> std::optional<std::string>
+{
+    std::ifstream file("/proc/" + std::to_string(pid) + "/task/" + std::to_string(tid) + "/comm");
+    std::string name;
+    if (!std::getline(file, name))
+    {
+        return std::nullopt;
+    }
+    return name;
 }
 
 }  // namespace threveal::collection

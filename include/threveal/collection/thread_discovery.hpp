@@ -9,6 +9,8 @@
 #define THREVEAL_COLLECTION_THREAD_DISCOVERY_HPP_
 
 #include <expected>
+#include <optional>
+#include <string>
 #include <sys/types.h>
 #include <system_error>
 #include <vector>
@@ -24,6 +26,15 @@ namespace threveal::collection
  *              them: std::errc::no_such_file_or_directory if the process does not exist.
  */
 [[nodiscard]] auto listThreads(pid_t pid) -> std::expected<std::vector<pid_t>, std::error_code>;
+
+/**
+ *  Reads the name of a thread, as set with pthread_setname_np or inherited from the process.
+ *
+ *  @param      pid  The process ID.
+ *  @param      tid  The thread ID.
+ *  @return     The name, or std::nullopt if the thread does not exist.
+ */
+[[nodiscard]] auto readThreadName(pid_t pid, pid_t tid) -> std::optional<std::string>;
 
 }  // namespace threveal::collection
 

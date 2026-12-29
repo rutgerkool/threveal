@@ -12,6 +12,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <fcntl.h>
+#include <pthread.h>
+#include <string>
 #include <sys/resource.h>
 #include <sys/types.h>
 #include <system_error>
@@ -19,6 +21,7 @@
 #include <unistd.h>
 
 using threveal::collection::listThreads;
+using threveal::collection::readThreadName;
 
 TEST_CASE("listThreads includes the calling thread", "[collection][thread_discovery]")
 {
@@ -82,4 +85,34 @@ TEST_CASE("listThreads reports a different error when out of file descriptors",
 
     REQUIRE_FALSE(tids.has_value());
     REQUIRE(tids.error() != std::errc::no_such_file_or_directory);
+}
+
+TEST_CASE("readThreadName reads the name a thread gave itself", "[collection][thread_discovery]")
+{
+    std::atomic<pid_t> named_tid{0};
+    std::atomic<bool> done{false};
+    std::jthread named(
+        [&]
+        {
+            pthread_setname_np(pthread_self(), "threveal-test");
+            named_tid = gettid();
+            while (!done)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+    while (named_tid == 0)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    auto name = readThreadName(getpid(), named_tid);
+    done = true;
+
+    REQUIRE(name == std::string("threveal-test"));
+}
+
+TEST_CASE("readThreadName reports a thread that does not exist", "[collection][thread_discovery]")
+{
+    REQUIRE_FALSE(readThreadName(getpid(), 999'999'999).has_value());
 }
