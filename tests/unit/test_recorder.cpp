@@ -9,12 +9,16 @@
 #include "threveal/recorder/recorder.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <pthread.h>
+#include <ranges>
 #include <stop_token>
+#include <string>
 #include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -325,4 +329,69 @@ TEST_CASE("recordProcess samples more threads than the default open-file limit a
     REQUIRE(recording.has_value());
     REQUIRE(instructionsPerThread(*recording).size() == kThreads + 1);
     REQUIRE(after.rlim_cur == 1024);
+}
+
+TEST_CASE("recordProcess saves the names of the recorded threads", "[recorder]")
+{
+    if (!canRecord())
+    {
+        SKIP("Recording requires root and a hybrid CPU");
+    }
+
+    auto recording = recordChild(
+        []
+        {
+            pthread_setname_np(pthread_self(), "threveal-main");
+            std::thread worker(
+                []
+                {
+                    pthread_setname_np(pthread_self(), "threveal-work");
+                    spin(std::chrono::milliseconds(500));
+                });
+            spin(std::chrono::milliseconds(500));
+            worker.join();
+        });
+
+    REQUIRE(recording.has_value());
+    auto names = recording->thread_names | std::views::values;
+    REQUIRE(recording->thread_names.size() == 2);
+    REQUIRE(std::ranges::contains(names, std::string("threveal-main")));
+    REQUIRE(std::ranges::contains(names, std::string("threveal-work")));
+}
+
+TEST_CASE("recordProcess keeps the name a thread was given later", "[recorder]")
+{
+    if (!canRecord())
+    {
+        SKIP("Recording requires root and a hybrid CPU");
+    }
+
+    std::atomic<pid_t> renamed_tid{0};
+    std::atomic<bool> done{false};
+    std::jthread renamed(
+        [&]
+        {
+            pthread_setname_np(pthread_self(), "threveal-early");
+            renamed_tid = gettid();
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            pthread_setname_np(pthread_self(), "threveal-late");
+            while (!done)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+    while (renamed_tid == 0)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    std::stop_source stop;
+    auto recording =
+        recordProcess({.pid = getpid(), .duration = std::chrono::seconds(2)}, stop.get_token());
+    done = true;
+
+    REQUIRE(recording.has_value());
+    auto name = recording->thread_names.find(static_cast<std::uint32_t>(renamed_tid.load()));
+    REQUIRE(name != recording->thread_names.end());
+    REQUIRE(name->second == "threveal-late");
 }

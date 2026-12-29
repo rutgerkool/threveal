@@ -26,6 +26,7 @@
 #include <set>
 #include <span>
 #include <stop_token>
+#include <string>
 #include <sys/resource.h>
 #include <sys/types.h>
 #include <system_error>
@@ -104,8 +105,8 @@ class SampleSink
 class SamplerPool
 {
   public:
-    SamplerPool(SampleSink& sink, std::chrono::microseconds interval) noexcept
-        : sink_(&sink), interval_(interval)
+    SamplerPool(pid_t pid, SampleSink& sink, std::chrono::microseconds interval) noexcept
+        : pid_(pid), sink_(&sink), interval_(interval)
     {
     }
 
@@ -140,8 +141,27 @@ class SamplerPool
             {
                 samplers_.erase(tid);
                 skipped_.insert(tid);
+                continue;
             }
+            readName(tid);
         }
+    }
+
+    /**
+     *  Reads the names of the sampled threads that still run, to catch names set after they
+     *  were found.
+     */
+    void rereadNames()
+    {
+        for (const auto& [tid, sampler] : samplers_)
+        {
+            readName(tid);
+        }
+    }
+
+    [[nodiscard]] auto takeNames() -> std::map<std::uint32_t, std::string>
+    {
+        return std::exchange(names_, {});
     }
 
     void stopAll() noexcept
@@ -153,10 +173,20 @@ class SamplerPool
     }
 
   private:
+    void readName(pid_t tid)
+    {
+        if (auto name = collection::readThreadName(pid_, tid))
+        {
+            names_[static_cast<std::uint32_t>(tid)] = std::move(*name);
+        }
+    }
+
+    pid_t pid_;
     SampleSink* sink_;
     std::chrono::microseconds interval_;
     std::map<pid_t, collection::PmuSampler> samplers_;
     std::set<pid_t> skipped_;
+    std::map<std::uint32_t, std::string> names_;
 };
 
 /**
@@ -250,6 +280,7 @@ auto collectUntilDone(collection::MigrationTracker& tracker, SamplerPool& sample
     }
 
     auto recorded = elapsed();
+    samplers.rereadNames();
     samplers.stopAll();
     tracker.stop();
     static_cast<void>(tracker.poll(std::chrono::milliseconds(0)));
@@ -302,7 +333,7 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
     }
 
     SampleSink sink;
-    SamplerPool samplers(sink, options.sample_interval);
+    SamplerPool samplers(options.pid, sink, options.sample_interval);
     auto duration = collectUntilDone(*tracker, samplers, options, stop);
     cpu_sampler->stop();
 
@@ -310,7 +341,7 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
         .topology = std::move(*topology),
         .duration_ns = static_cast<std::uint64_t>(duration.count()),
         .events = {},
-        .thread_names = {},
+        .thread_names = samplers.takeNames(),
     };
     addInTimeOrder(std::move(migrations),
                    [&recording](const core::MigrationEvent& migration)
