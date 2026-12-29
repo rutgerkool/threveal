@@ -11,7 +11,9 @@
 #include "threveal/output/text_report.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -111,11 +113,54 @@ TEST_CASE("Text report shows where the threads ran", "[output][text_report]")
     REQUIRE_FALSE(contains(report, "sibling unknown"));
 }
 
+TEST_CASE("Text report shows where each thread ran", "[output][text_report]")
+{
+    std::vector<ThreadPlacement> placement(3);
+    placement[0].tid = 1;
+    placement[0].placements[0].running_ns = 1'000'000'000;
+    placement[1].tid = 2;
+    placement[1].placements[1].running_ns = 3'000'000'000;
+    placement[1].placements[2].running_ns = 1'000'000'000;
+    placement[2].tid = 3;
+    std::map<std::uint32_t, std::string> names{{2, "worker"}};
+
+    auto report = formatTextReport(AnalysisResult{}, kDuration, placement, names);
+
+    REQUIRE(contains(report,
+                     "Where each thread ran (longest running first)\n"
+                     "       TID  Name                Time  E-core  P alone  P shared  "
+                     "Unknown\n"
+                     "         2  worker            4.00 s      0%      75%       25%  "
+                     "     0%\n"
+                     "         1  -                 1.00 s    100%       0%        0%  "
+                     "     0%\n"));
+    REQUIRE_FALSE(contains(report, "         3  "));
+}
+
+TEST_CASE("Text report lists the threads that ran longest", "[output][text_report]")
+{
+    std::vector<ThreadPlacement> placement(kMaxReportedThreads + 2);
+    for (std::size_t i = 0; i < placement.size(); ++i)
+    {
+        placement[i].tid = static_cast<std::uint32_t>(100 + i);
+        placement[i].placements[0].running_ns = (i + 1) * 1'000'000;
+    }
+
+    auto report = formatTextReport(AnalysisResult{}, kDuration, placement);
+
+    REQUIRE(contains(report, "       121  "));
+    REQUIRE(contains(report, "       102  "));
+    REQUIRE_FALSE(contains(report, "       101  "));
+    REQUIRE_FALSE(contains(report, "       100  "));
+    REQUIRE(contains(report, "  ... and 2 more threads\n"));
+}
+
 TEST_CASE("Text report leaves out where threads ran without a profile", "[output][text_report]")
 {
     auto report = formatTextReport(AnalysisResult{}, kDuration);
 
     REQUIRE_FALSE(contains(report, "Where the threads ran"));
+    REQUIRE_FALSE(contains(report, "Where each thread ran"));
 }
 
 TEST_CASE("Text report overview and migration types", "[output][text_report]")

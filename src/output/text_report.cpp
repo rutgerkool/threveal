@@ -16,11 +16,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <fmt/format.h>
+#include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace threveal::output
 {
@@ -29,6 +33,7 @@ namespace
 {
 
 constexpr double kNsPerSecond = 1e9;
+constexpr double kPercent = 100.0;
 
 /**
  *  Formats an average that only exists when at least one migration contributed to it.
@@ -68,7 +73,6 @@ void appendPlacement(std::string& out, std::span<const analysis::ThreadPlacement
 {
     constexpr std::array<std::string_view, analysis::kPlacementCount> kLabels{
         "E-core", "P-core alone", "P-core shared", "P-core, sibling unknown"};
-    constexpr double kPercent = 100.0;
 
     std::array<analysis::PlacementTime, analysis::kPlacementCount> totals{};
     std::uint64_t total_ns = 0;
@@ -106,12 +110,71 @@ void appendPlacement(std::string& out, std::span<const analysis::ThreadPlacement
     }
 }
 
+auto runningNs(const analysis::ThreadPlacement& thread) -> std::uint64_t
+{
+    std::uint64_t total = 0;
+    for (const auto& time : thread.placements)
+    {
+        total += time.running_ns;
+    }
+    return total;
+}
+
+/**
+ *  Shows the share of each placement for the threads that ran longest.
+ */
+void appendThreadPlacement(std::string& out, std::span<const analysis::ThreadPlacement> placement,
+                           const std::map<std::uint32_t, std::string>& thread_names)
+{
+    constexpr std::array<int, analysis::kPlacementCount> kShareWidths{7, 8, 9, 8};
+
+    std::vector<const analysis::ThreadPlacement*> threads;
+    for (const auto& thread : placement)
+    {
+        if (runningNs(thread) > 0)
+        {
+            threads.push_back(&thread);
+        }
+    }
+    if (threads.empty())
+    {
+        return;
+    }
+    std::ranges::stable_sort(threads, std::ranges::greater{},
+                             [](const auto* thread)
+                             {
+                                 return runningNs(*thread);
+                             });
+
+    out += "\nWhere each thread ran (longest running first)\n";
+    fmt::format_to(std::back_inserter(out), "  {:>8}  {:<16}{:>8}{:>8}{:>9}{:>10}{:>9}\n", "TID",
+                   "Name", "Time", "E-core", "P alone", "P shared", "Unknown");
+    for (const auto* thread : threads | std::views::take(kMaxReportedThreads))
+    {
+        auto name = thread_names.find(thread->tid);
+        auto total = static_cast<double>(runningNs(*thread));
+        fmt::format_to(std::back_inserter(out), "  {:>8}  {:<16}{:>6.2f} s", thread->tid,
+                       name == thread_names.end() ? "-" : name->second, total / kNsPerSecond);
+        for (std::size_t i = 0; i < analysis::kPlacementCount; ++i)
+        {
+            auto share =
+                kPercent * static_cast<double>(thread->placements.at(i).running_ns) / total;
+            fmt::format_to(std::back_inserter(out), "{:>{}.0f}%", share, kShareWidths.at(i));
+        }
+        out += '\n';
+    }
+    if (threads.size() > kMaxReportedThreads)
+    {
+        fmt::format_to(std::back_inserter(out), "  ... and {} more threads\n",
+                       threads.size() - kMaxReportedThreads);
+    }
+}
+
 /**
  *  Formats a relative change as a percentage
  */
 auto percent(std::optional<double> fraction) -> std::string
 {
-    constexpr double kPercent = 100.0;
     if (!fraction)
     {
         return "-";
@@ -243,11 +306,13 @@ void appendThreads(std::string& out, const analysis::AnalysisResult& result)
 }  // namespace
 
 auto formatTextReport(const analysis::AnalysisResult& result, std::uint64_t duration_ns,
-                      std::span<const analysis::ThreadPlacement> placement) -> std::string
+                      std::span<const analysis::ThreadPlacement> placement,
+                      const std::map<std::uint32_t, std::string>& thread_names) -> std::string
 {
     std::string out;
     appendOverview(out, result, duration_ns);
     appendPlacement(out, placement);
+    appendThreadPlacement(out, placement, thread_names);
     appendTypeStats(out, result);
     appendSiblingStats(out, result);
     appendThreads(out, result);
