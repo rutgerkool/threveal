@@ -230,7 +230,8 @@ auto runAnalyze(const std::string& path) -> int
     threveal::analysis::MigrationAnalyzer analyzer(recording->events, recording->topology);
     auto result = analyzer.analyze();
     auto placement = threveal::analysis::profilePlacement(recording->events, recording->topology);
-    fmt::print("{}", threveal::output::formatTextReport(result, recording->duration_ns, placement));
+    fmt::print("{}", threveal::output::formatTextReport(result, recording->duration_ns, placement,
+                                                        recording->thread_names));
     return kExitSuccess;
 }
 

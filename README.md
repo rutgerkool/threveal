@@ -15,6 +15,7 @@ It is developed and tested on an i7-13700H (6 P-cores with hyper-threading, 8 E-
 `threveal analyze` shows:
 
 - How long all threads together ran on E-cores, alone on P-cores and on shared P-cores, and how many instructions per second they ran there. Each millisecond or so on a P-core counts as shared when the other hyper-thread was busy for at least half of it.
+- For the threads that ran longest, by name, how their time was split over these. Threveal reads a thread's name when it finds the thread and again when the recording ends.
 - The migrations by type (P→P, P→E, E→P, E→E) that have samples before and after, with the change in speed, IPC and cache miss rate.
 - P→E and E→P migrations split by whether the other hyper-thread of the P-core was busy.
 - The threads that migrated most.
