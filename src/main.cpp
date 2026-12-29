@@ -6,6 +6,7 @@
  */
 
 #include "threveal/analysis/migration_analyzer.hpp"
+#include "threveal/analysis/placement_profile.hpp"
 #include "threveal/collection/thread_cpu.hpp"
 #include "threveal/core/topology.hpp"
 #include "threveal/core/types.hpp"
@@ -228,7 +229,8 @@ auto runAnalyze(const std::string& path) -> int
 
     threveal::analysis::MigrationAnalyzer analyzer(recording->events, recording->topology);
     auto result = analyzer.analyze();
-    fmt::print("{}", threveal::output::formatTextReport(result, recording->duration_ns));
+    auto placement = threveal::analysis::profilePlacement(recording->events, recording->topology);
+    fmt::print("{}", threveal::output::formatTextReport(result, recording->duration_ns, placement));
     return kExitSuccess;
 }
 
