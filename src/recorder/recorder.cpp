@@ -257,6 +257,7 @@ auto collectUntilDone(collection::MigrationTracker& tracker, SamplerPool& sample
 
     // Polling returns as soon as events arrive, so threads are rescanned on their own schedule
     auto next_rescan = std::chrono::steady_clock::now();
+    bool ready = false;
     while (!stop.stop_requested() && elapsed() < options.duration)
     {
         if (std::chrono::steady_clock::now() >= next_rescan)
@@ -271,6 +272,10 @@ auto collectUntilDone(collection::MigrationTracker& tracker, SamplerPool& sample
             if (tids)
             {
                 samplers.addThreads(*tids);
+                if (!std::exchange(ready, true) && options.on_ready)
+                {
+                    options.on_ready();
+                }
             }
             next_rescan = std::chrono::steady_clock::now() + kRescanInterval;
         }

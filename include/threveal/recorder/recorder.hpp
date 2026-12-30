@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <stop_token>
 #include <sys/types.h>
 
@@ -64,6 +65,11 @@ struct RecorderOptions
      *  How often each thread's PMU counters are sampled.
      */
     std::chrono::microseconds sample_interval = std::chrono::milliseconds(1);
+
+    /**
+     *  Called once, as soon as the process's threads are being sampled.
+     */
+    std::function<void()> on_ready = nullptr;
 };
 
 /**

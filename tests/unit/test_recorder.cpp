@@ -30,6 +30,7 @@
 
 using threveal::core::TopologyMap;
 using threveal::recorder::RecorderError;
+using threveal::recorder::RecorderOptions;
 using threveal::recorder::recordProcess;
 using threveal::test::ScopedCpuPin;
 
@@ -394,4 +395,24 @@ TEST_CASE("recordProcess keeps the name a thread was given later", "[recorder]")
     auto name = recording->thread_names.find(static_cast<std::uint32_t>(renamed_tid.load()));
     REQUIRE(name != recording->thread_names.end());
     REQUIRE(name->second == "threveal-late");
+}
+
+TEST_CASE("recordProcess calls on_ready once", "[recorder]")
+{
+    if (!canRecord())
+    {
+        SKIP("Recording requires root and a hybrid CPU");
+    }
+
+    int calls = 0;
+    RecorderOptions options{.pid = getpid(), .duration = std::chrono::milliseconds(300)};
+    options.on_ready = [&]
+    {
+        ++calls;
+    };
+    std::stop_source stop;
+    auto recording = recordProcess(options, stop.get_token());
+
+    REQUIRE(recording.has_value());
+    REQUIRE(calls == 1);
 }
