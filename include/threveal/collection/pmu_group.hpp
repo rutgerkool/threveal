@@ -65,6 +65,7 @@ struct PmuGroupReading
         {
             return 0.0;
         }
+
         return static_cast<double>(instructions) / static_cast<double>(cycles);
     }
 
@@ -79,6 +80,7 @@ struct PmuGroupReading
         {
             return 0.0;
         }
+
         return static_cast<double>(llc_misses) / static_cast<double>(llc_references);
     }
 

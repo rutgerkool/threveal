@@ -73,6 +73,7 @@ auto PmuSampler::operator=(PmuSampler&& other) noexcept -> PmuSampler&
         other.sample_count_ = 0;
         other.running_ = false;
     }
+
     return *this;
 }
 
@@ -117,6 +118,7 @@ auto PmuSampler::start() -> std::expected<void, core::PmuError>
     {
         return std::unexpected(reset_result.error());
     }
+
     previous_reading_ = {};
 
     // Enable PMU counters

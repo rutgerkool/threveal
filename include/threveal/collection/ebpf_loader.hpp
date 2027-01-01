@@ -93,6 +93,7 @@ enum class EbpfError : std::uint8_t
         case EbpfError::kPermissionDenied:
             return "permission denied for BPF operations";
     }
+
     return "unknown eBPF error";
 }
 

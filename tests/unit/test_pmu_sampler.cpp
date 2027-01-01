@@ -254,6 +254,7 @@ TEST_CASE("PmuSampler collects samples", "[collection][PmuSampler]")
             sum += i;
         }
     }
+
     (void)sum;
 
     sampler->stop();
@@ -499,6 +500,7 @@ TEST_CASE("PmuSampler records the CPU of the target thread", "[collection][PmuSa
                   {
                       return sample.timestamp_ns < pinned_at_ns;
                   });
+
     REQUIRE_FALSE(samples.empty());
 
     for (const auto& sample : samples)
@@ -539,6 +541,7 @@ TEST_CASE("PmuSampler reports counts per interval", "[collection][PmuSampler]")
             sum += i;
         }
     }
+
     (void)sum;
 
     // A sleeping thread retires no user-space instructions
@@ -556,6 +559,7 @@ TEST_CASE("PmuSampler reports counts per interval", "[collection][PmuSampler]")
                       return sample.timestamp_ns < idle_from_ns ||
                              sample.timestamp_ns > idle_until_ns;
                   });
+
     REQUIRE_FALSE(samples.empty());
 
     constexpr std::uint64_t kIdleInstructionLimit = 1000;

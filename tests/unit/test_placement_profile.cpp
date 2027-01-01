@@ -83,6 +83,7 @@ auto placeThreadOn(EventStore& store, CpuId cpu)
     {
         addThreadSample(store, 42, cpu, ms);
     }
+
     auto profile = profilePlacement(store, makeTopology());
     REQUIRE(profile.size() == 1);
     REQUIRE(profile[0].tid == 42);

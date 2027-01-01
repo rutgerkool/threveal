@@ -154,6 +154,7 @@ auto PmuGroup::operator=(PmuGroup&& other) noexcept -> PmuGroup&
         closeAll();
         groups_ = std::exchange(other.groups_, invalidGroups());
     }
+
     return *this;
 }
 
@@ -164,6 +165,7 @@ auto PmuGroup::invalidGroups() noexcept -> GroupFdArray
     {
         fds.fill(kInvalidFd);
     }
+
     return groups;
 }
 
@@ -229,6 +231,7 @@ auto PmuGroup::read() const -> std::expected<PmuGroupReading, core::PmuError>
         {
             totals.at(i) += data->values.at(i);
         }
+
         running_ns += data->time_running;
     }
 

@@ -73,6 +73,7 @@ static __always_inline __u32 task_cpu(const struct task_struct *task)
     {
         return BPF_CORE_READ(task, thread_info.cpu);
     }
+
     return BPF_CORE_READ((struct task_struct___pre_5_16 *)task, cpu);
 }
 

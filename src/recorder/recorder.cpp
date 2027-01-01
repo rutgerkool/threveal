@@ -143,6 +143,7 @@ class SamplerPool
                 skipped_.insert(tid);
                 continue;
             }
+
             readName(tid);
         }
     }
@@ -200,10 +201,12 @@ auto startTracker(pid_t pid, std::vector<core::MigrationEvent>& migrations)
         {
             migrations.push_back(migration);
         });
+
     if (!tracker || !tracker->setTargetPid(static_cast<std::uint32_t>(pid)) || !tracker->start())
     {
         return std::unexpected(RecorderError::kTrackerUnavailable);
     }
+
     return std::move(*tracker);
 }
 
@@ -226,6 +229,7 @@ auto startCpuSampler(const core::TopologyMap& topology, const collection::Migrat
             {
                 return std::nullopt;
             }
+
             return std::move(*busy_times);
         },
         [&samples](const core::CpuSample& sample)
@@ -237,6 +241,7 @@ auto startCpuSampler(const core::TopologyMap& topology, const collection::Migrat
     {
         return std::unexpected(RecorderError::kCpuActivityUnavailable);
     }
+
     return std::move(*sampler);
 }
 
@@ -277,6 +282,7 @@ auto collectUntilDone(collection::MigrationTracker& tracker, SamplerPool& sample
                     options.on_ready();
                 }
             }
+
             next_rescan = std::chrono::steady_clock::now() + kRescanInterval;
         }
 
@@ -348,21 +354,25 @@ auto recordProcess(const RecorderOptions& options, const std::stop_token& stop)
         .events = {},
         .thread_names = samplers.takeNames(),
     };
+
     addInTimeOrder(std::move(migrations),
                    [&recording](const core::MigrationEvent& migration)
                    {
                        recording.events.addMigration(migration);
                    });
+
     addInTimeOrder(sink.take(),
                    [&recording](const core::PmuSample& sample)
                    {
                        recording.events.addPmuSample(sample);
                    });
+
     addInTimeOrder(std::move(cpu_samples),
                    [&recording](const core::CpuSample& sample)
                    {
                        recording.events.addCpuSample(sample);
                    });
+
     return recording;
 }
 

@@ -54,6 +54,7 @@ TEST_CASE("CpuSampler only starts when every CPU can be read", "[collection][Cpu
         {
             return std::nullopt;
         };
+
         auto sampler = CpuSampler::create(cpus, failing, ignore, kInterval);
         REQUIRE(sampler.has_value());
         REQUIRE_FALSE(sampler->start());
@@ -65,6 +66,7 @@ TEST_CASE("CpuSampler only starts when every CPU can be read", "[collection][Cpu
         {
             return std::vector<std::uint64_t>{0, 0};
         };
+
         auto sampler = CpuSampler::create(cpus, short_reading, ignore, kInterval);
         REQUIRE(sampler.has_value());
         REQUIRE_FALSE(sampler->start());
@@ -76,6 +78,7 @@ TEST_CASE("CpuSampler only starts when every CPU can be read", "[collection][Cpu
         {
             return std::vector<std::uint64_t>(4, 0);
         };
+
         auto sampler = CpuSampler::create(cpus, reader, ignore, kInterval);
         REQUIRE(sampler.has_value());
         REQUIRE(sampler->start());
@@ -92,6 +95,7 @@ TEST_CASE("CpuSampler reports the change since the previous sample", "[collectio
         auto n = ++readings;
         return std::vector<std::uint64_t>{n * 100, 7, n * 50};
     };
+
     std::vector<CpuSample> samples;
     auto sampler = CpuSampler::create(
         cpus, reader,
@@ -124,6 +128,7 @@ TEST_CASE("CpuSampler never reports a busy time that goes backwards", "[collecti
         auto n = std::min<std::size_t>(readings++, kBusyTimes.size() - 1);
         return std::vector<std::uint64_t>{kBusyTimes.at(n)};
     };
+
     std::vector<CpuSample> samples;
     auto sampler = CpuSampler::create(
         cpus, reader,
@@ -139,6 +144,7 @@ TEST_CASE("CpuSampler never reports a busy time that goes backwards", "[collecti
     {
         std::this_thread::sleep_for(kInterval);
     }
+
     sampler->stop();
 
     REQUIRE(samples.size() >= 2);

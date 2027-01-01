@@ -116,6 +116,7 @@ TEST_CASE("MigrationTracker start and stop", "[collection][MigrationTracker]")
         {
             collector.addEvent(event);
         });
+
     REQUIRE(tracker.has_value());
 
     SECTION("start succeeds")
@@ -156,6 +157,7 @@ TEST_CASE("MigrationTracker move semantics", "[collection][MigrationTracker]")
         {
             collector.addEvent(event);
         });
+
     REQUIRE(tracker1.has_value());
 
     SECTION("move construction")
@@ -174,6 +176,7 @@ TEST_CASE("MigrationTracker move semantics", "[collection][MigrationTracker]")
             {
                 collector.addEvent(event);
             });
+
         REQUIRE(tracker2.has_value());
 
         REQUIRE(tracker1->start().has_value());
@@ -196,6 +199,7 @@ TEST_CASE("MigrationTracker setTargetPid", "[collection][MigrationTracker]")
         {
             collector.addEvent(event);
         });
+
     REQUIRE(tracker.has_value());
 
     SECTION("set specific PID")
@@ -248,6 +252,7 @@ TEST_CASE("MigrationTracker poll returns without error", "[collection][Migration
         {
             collector.addEvent(event);
         });
+
     REQUIRE(tracker.has_value());
 
     REQUIRE(tracker->start().has_value());
@@ -265,6 +270,7 @@ TEST_CASE("MigrationTracker delivers migrations of the target process",
     {
         SKIP("eBPF operations require root privileges");
     }
+
     if (sysconf(_SC_NPROCESSORS_ONLN) < 2)
     {
         SKIP("Requires at least two CPUs");
@@ -279,6 +285,7 @@ TEST_CASE("MigrationTracker delivers migrations of the target process",
         {
             collector.addEvent(event);
         });
+
     REQUIRE(tracker.has_value());
     REQUIRE(tracker->setTargetPid(getpid()).has_value());
     REQUIRE(tracker->start().has_value());
@@ -297,6 +304,7 @@ TEST_CASE("MigrationTracker delivers migrations of the target process",
                 return true;
             }
         }
+
         return false;
     };
 
@@ -317,6 +325,7 @@ TEST_CASE("MigrationTracker attributes a wakeup migration to the woken thread",
     {
         SKIP("eBPF operations require root privileges");
     }
+
     if (sysconf(_SC_NPROCESSORS_ONLN) < 2)
     {
         SKIP("Requires at least two CPUs");
@@ -332,6 +341,7 @@ TEST_CASE("MigrationTracker attributes a wakeup migration to the woken thread",
         {
             collector.addEvent(event);
         });
+
     REQUIRE(tracker.has_value());
     REQUIRE(tracker->setTargetPid(getpid()).has_value());
     REQUIRE(tracker->start().has_value());
@@ -358,6 +368,7 @@ TEST_CASE("MigrationTracker attributes a wakeup migration to the woken thread",
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
     // The sleeper is asleep, so it only moves to CPU 1 when this thread wakes it
@@ -370,6 +381,7 @@ TEST_CASE("MigrationTracker attributes a wakeup migration to the woken thread",
         std::lock_guard lock(mutex);
         woken = true;
     }
+
     wakeup.notify_one();
     sleeper.join();
 
@@ -382,6 +394,7 @@ TEST_CASE("MigrationTracker attributes a wakeup migration to the woken thread",
                 return true;
             }
         }
+
         return false;
     };
 

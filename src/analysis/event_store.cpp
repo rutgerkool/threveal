@@ -98,6 +98,7 @@ auto EventStore::migrationsInRange(std::uint64_t start_ns, std::uint64_t end_ns)
         {
             break;
         }
+
         result.push_back(*it);
     }
 

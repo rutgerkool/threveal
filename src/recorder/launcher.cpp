@@ -43,6 +43,7 @@ auto lastError() -> std::error_code
     {
         execvp(argv.front(), argv.data());
     }
+
     _exit(kNotStartedStatus);
 }
 
@@ -58,6 +59,7 @@ auto LaunchedProgram::launch(std::span<const std::string> command)
     {
         argv.push_back(arg.data());
     }
+
     argv.push_back(nullptr);
 
     std::array<int, 2> sockets{};
@@ -74,6 +76,7 @@ auto LaunchedProgram::launch(std::span<const std::string> command)
         close(sockets[1]);
         return std::unexpected(error);
     }
+
     if (pid == 0)
     {
         close(sockets[1]);

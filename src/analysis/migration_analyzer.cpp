@@ -70,6 +70,7 @@ auto groupSamplesByThread(std::span<const core::PmuSample> samples) -> SamplesBy
     {
         by_thread[sample.tid].push_back(sample);
     }
+
     return by_thread;
 }
 
@@ -84,6 +85,7 @@ auto samplesOf(const SamplesByThread& by_thread, std::uint32_t tid)
     {
         return {};
     }
+
     return it->second;
 }
 
@@ -102,6 +104,7 @@ auto groupSamplesByCpu(std::span<const core::CpuSample> samples) -> SamplesByCpu
     {
         by_cpu[sample.cpu_id].push_back(sample);
     }
+
     return by_cpu;
 }
 
@@ -130,6 +133,7 @@ auto pCoreSiblingSamples(const core::MigrationEvent& migration, const core::Topo
     {
         return std::span<const core::CpuSample>{};
     }
+
     return std::span<const core::CpuSample>{it->second};
 }
 
@@ -155,6 +159,7 @@ class SpeedChangeMean
         {
             return std::nullopt;
         }
+
         return std::expm1(log_ratio_sum_ / static_cast<double>(count_));
     }
 
@@ -192,6 +197,7 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
                     speed.add(impact.speed_change);
                 }
             }
+
             if (stats.count > 0)
             {
                 stats.avg_ipc_delta = ipc_sum / static_cast<double>(stats.count);
@@ -200,6 +206,7 @@ auto aggregateBySibling(std::span<const MigrationImpact> impacts, double min_con
             }
         }
     }
+
     return result;
 }
 
@@ -219,6 +226,7 @@ auto groupMigrationTimesByThread(std::span<const core::MigrationEvent> migration
     {
         by_thread[migration.tid].push_back(migration.timestamp_ns);
     }
+
     return by_thread;
 }
 
@@ -233,6 +241,7 @@ auto migrationTimesOf(const MigrationTimesByThread& by_thread, std::uint32_t tid
     {
         return {};
     }
+
     return it->second;
 }
 
@@ -287,6 +296,7 @@ auto sumCounters(std::span<const core::PmuSample> samples) -> core::PmuSample
         totals.branch_misses += sample.branch_misses;
         totals.running_ns += sample.running_ns;
     }
+
     return totals;
 }
 
@@ -311,6 +321,7 @@ auto measureBefore(std::span<const core::PmuSample> samples, std::uint64_t time_
     {
         return sample.timestamp_ns < earliest_start_ns || sample.cpu_id != last->cpu_id;
     };
+
     auto run_start = std::find_if(std::make_reverse_iterator(last),
                                   std::make_reverse_iterator(samples.begin()), leaves_run)
                          .base();
@@ -395,6 +406,7 @@ auto groupMigrationsByThread(const std::vector<MigrationImpact>& impacts) -> Mig
         by_thread[impact.event.tid].push_back(
             TimedMigration{.timestamp_ns = impact.event.timestamp_ns, .type = impact.type});
     }
+
     return by_thread;
 }
 
@@ -409,6 +421,7 @@ auto migrationsOf(const MigrationsByThread& by_thread, std::uint32_t tid)
     {
         return {};
     }
+
     return it->second;
 }
 
@@ -439,11 +452,13 @@ auto recordedRange(std::span<const core::MigrationEvent> migrations,
         first = std::min(first, migrations.front().timestamp_ns);
         last = std::max(last, migrations.back().timestamp_ns);
     }
+
     if (!samples.empty())
     {
         first = std::min(first, samples.front().timestamp_ns);
         last = std::max(last, samples.back().timestamp_ns);
     }
+
     return TimeRange{.start_ns = first, .end_ns = last + 1};
 }
 
@@ -464,6 +479,7 @@ auto buildTimelines(const MigrationsByThread& migrations, const SamplesByThread&
     {
         tids.insert(tid);
     }
+
     for (auto tid : std::views::keys(samples))
     {
         tids.insert(tid);
@@ -479,6 +495,7 @@ auto buildTimelines(const MigrationsByThread& migrations, const SamplesByThread&
                                           range->start_ns, range->end_ns, window_ns),
         });
     }
+
     return timelines;
 }
 
@@ -496,6 +513,7 @@ auto countCorrelated(const std::vector<MigrationImpact>& impacts, double min_con
             ++correlated;
         }
     }
+
     return correlated;
 }
 
@@ -592,6 +610,7 @@ void addImpact(ThreadAccumulator& acc, const MigrationImpact& impact, double min
     {
         return;
     }
+
     addCrossTypeDeltas(acc, impact);
 }
 
@@ -733,6 +752,7 @@ auto MigrationAnalyzer::computeImpact(
     {
         speed_change = (speed_after / speed_before) - 1.0;
     }
+
     double cache_miss_delta = after->totals.llcMissRate() - before->totals.llcMissRate();
     double branch_miss_delta = after->totals.branchMissRate() - before->totals.branchMissRate();
 
@@ -868,6 +888,7 @@ auto MigrationAnalyzer::aggregateByThread(const std::vector<MigrationImpact>& im
                           {
                               return lhs.total_migrations > rhs.total_migrations;
                           }
+
                           return lhs.tid < rhs.tid;
                       });
 

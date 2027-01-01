@@ -111,6 +111,7 @@ const CLI::Validator kPositive(
         {
             return "must be greater than 0";
         }
+
         return {};
     },
     "POSITIVE");
@@ -128,6 +129,7 @@ auto describe(RecorderError error) -> std::string_view
         case RecorderError::kCpuActivityUnavailable:
             return "could not read how busy each CPU is";
     }
+
     return "unknown error";
 }
 
@@ -144,6 +146,7 @@ auto describe(RecordingError error) -> std::string_view
         case RecordingError::kCannotWrite:
             return "the file could not be written";
     }
+
     return "unknown error";
 }
 
@@ -167,6 +170,7 @@ void warnIfSingleCoreType(pid_t pid)
                                        return std::ranges::contains(*allowed, cpu);
                                    });
     };
+
     bool p_cores = includes_any(topology->getPCores());
     bool e_cores = includes_any(topology->getECores());
     if (p_cores && e_cores)
@@ -263,10 +267,12 @@ auto run(int argc, char** argv) -> int
     {
         return runRecord(record_args);
     }
+
     if (*analyze)
     {
         return runAnalyze(analyze_path);
     }
+
     return kExitSuccess;
 }
 

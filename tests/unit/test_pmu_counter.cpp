@@ -167,6 +167,7 @@ TEST_CASE("PmuCounter read returns value", "[collection][PmuCounter]")
     {
         sum += i;
     }
+
     (void)sum;
 
     auto disable_result = counter->disable();

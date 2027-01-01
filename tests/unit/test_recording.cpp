@@ -57,6 +57,7 @@ auto makeRecording() -> Recording
         .dst_cpu = 12,
         .comm = {'w', 'o', 'r', 'k', 'e', 'r'},
     };
+
     recording.events.addMigration(migration);
 
     recording.events.addPmuSample(PmuSample{

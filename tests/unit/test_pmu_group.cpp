@@ -134,6 +134,7 @@ TEST_CASE("PmuGroupReading since returns the per-counter difference",
         .branch_misses = 5,
         .running_ns = 10'000,
     };
+
     PmuGroupReading later{
         .cycles = 1600,
         .instructions = 3200,
@@ -285,6 +286,7 @@ TEST_CASE("PmuGroup read returns values", "[collection][PmuGroup]")
     {
         sum += i;
     }
+
     (void)sum;
 
     auto disable_result = group->disable();
@@ -311,12 +313,14 @@ TEST_CASE("PmuGroup counts kernel code only when asked", "[collection][PmuGroup]
         {
             SKIP("Counting kernel code needs root or a lower perf_event_paranoid");
         }
+
         REQUIRE(group.has_value());
         REQUIRE(group->enable().has_value());
         for (int i = 0; i < 20'000; ++i)
         {
             (void)::syscall(SYS_getppid);
         }
+
         REQUIRE(group->disable().has_value());
         auto reading = group->read();
         REQUIRE(reading.has_value());

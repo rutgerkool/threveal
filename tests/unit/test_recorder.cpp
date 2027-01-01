@@ -93,6 +93,7 @@ auto instructionsPerThread(const threveal::storage::Recording& recording)
     {
         instructions[sample.tid] += sample.instructions;
     }
+
     return instructions;
 }
 
@@ -149,6 +150,7 @@ TEST_CASE("recordProcess captures migrations of the recorded process", "[recorde
     {
         SKIP("Recording requires root and a hybrid CPU");
     }
+
     if (sysconf(_SC_NPROCESSORS_ONLN) < 2)
     {
         SKIP("Requires at least two CPUs");
@@ -172,6 +174,7 @@ TEST_CASE("recordProcess captures migrations of the recorded process", "[recorde
         ScopedCpuPin move_pin(1);
         REQUIRE(move_pin.pinned());
     }
+
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     stop.request_stop();
     recorder.join();
@@ -199,6 +202,7 @@ TEST_CASE("recordProcess stops when the recorded process exits", "[recorder]")
         usleep(200'000);
         _exit(0);
     }
+
     REQUIRE(child > 0);
 
     std::jthread reaper(
@@ -251,6 +255,7 @@ TEST_CASE("recordProcess samples how busy every CPU is", "[recorder]")
             ScopedCpuPin pin(kBusyCpu);
             spin(std::chrono::milliseconds(500));
         });
+
     REQUIRE(recording.has_value());
 
     std::map<threveal::core::CpuId, std::uint64_t> busy_ns;
@@ -349,6 +354,7 @@ TEST_CASE("recordProcess saves the names of the recorded threads", "[recorder]")
                     pthread_setname_np(pthread_self(), "threveal-work");
                     spin(std::chrono::milliseconds(500));
                 });
+
             spin(std::chrono::milliseconds(500));
             worker.join();
         });
@@ -381,6 +387,7 @@ TEST_CASE("recordProcess keeps the name a thread was given later", "[recorder]")
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         });
+
     while (renamed_tid == 0)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -410,6 +417,7 @@ TEST_CASE("recordProcess calls on_ready once", "[recorder]")
     {
         ++calls;
     };
+
     std::stop_source stop;
     auto recording = recordProcess(options, stop.get_token());
 

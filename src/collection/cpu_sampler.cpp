@@ -61,12 +61,14 @@ auto CpuSampler::start() -> bool
     {
         return false;
     }
+
     for (std::size_t i = 0; i < state_->cpus.size(); ++i)
     {
         if (state_->cpus[i] >= totals->size())
         {
             return false;
         }
+
         state_->previous[i] = (*totals)[state_->cpus[i]];
     }
 
@@ -75,6 +77,7 @@ auto CpuSampler::start() -> bool
         {
             samplingLoop(*state, stop);
         });
+
     return true;
 }
 
@@ -113,6 +116,7 @@ void CpuSampler::samplingLoop(State& state, const std::stop_token& stop)
                 .cpu_id = state.cpus[i],
                 .busy_ns = total - state.previous[i],
             });
+
             state.previous[i] = total;
         }
     }

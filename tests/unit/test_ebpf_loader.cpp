@@ -173,9 +173,11 @@ TEST_CASE("EbpfLoader measures how long a CPU is busy", "[collection][EbpfLoader
             while (std::chrono::steady_clock::now() < end)
             {
             }
+
             end_ns = sampleTimestampNs();
             after = loader->readCpuBusyTimes(end_ns).value_or(std::vector<std::uint64_t>{});
         });
+
     worker.join();
 
     REQUIRE(pinned);
@@ -209,6 +211,7 @@ TEST_CASE("EbpfLoader knows a CPU is busy before it switches tasks", "[collectio
             {
             }
         });
+
     while (!ready)
     {
         std::this_thread::yield();

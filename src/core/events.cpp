@@ -30,6 +30,7 @@ auto classifyMigration(const MigrationEvent& event, const TopologyMap& topology)
         {
             return MigrationType::kPToP;
         }
+
         return MigrationType::kPToE;
     }
 
@@ -37,6 +38,7 @@ auto classifyMigration(const MigrationEvent& event, const TopologyMap& topology)
     {
         return MigrationType::kEToP;
     }
+
     return MigrationType::kEToE;
 }
 

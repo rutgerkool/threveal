@@ -63,6 +63,7 @@ enum class CoreType : std::uint8_t
         case CoreType::kUnknown:
             return "Unknown";
     }
+
     return "Invalid";
 }
 

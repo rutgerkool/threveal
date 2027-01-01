@@ -44,6 +44,7 @@ class FakeEventSourceDir
         {
             throw std::runtime_error("mkdtemp failed");
         }
+
         root_ = pattern;
     }
 

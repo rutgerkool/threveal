@@ -44,6 +44,7 @@ TEST_CASE("listThreads includes every thread of the process", "[collection][thre
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         });
+
     while (other_tid == 0)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -101,6 +102,7 @@ TEST_CASE("readThreadName reads the name a thread gave itself", "[collection][th
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         });
+
     while (named_tid == 0)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));

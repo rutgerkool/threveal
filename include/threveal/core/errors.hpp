@@ -66,6 +66,7 @@ enum class TopologyError : std::uint8_t
         case TopologyError::kPermissionDenied:
             return "permission denied accessing sysfs";
     }
+
     return "unknown topology error";
 }
 
@@ -135,6 +136,7 @@ enum class PmuError : std::uint8_t
         case PmuError::kInvalidState:
             return "PMU counter in invalid state";
     }
+
     return "unknown PMU error";
 }
 

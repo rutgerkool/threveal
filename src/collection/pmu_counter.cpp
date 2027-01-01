@@ -44,6 +44,7 @@ auto PmuCounter::operator=(PmuCounter&& other) noexcept -> PmuCounter&
         event_type_ = other.event_type_;
         other.fds_.fill(kInvalidFd);
     }
+
     return *this;
 }
 
@@ -105,6 +106,7 @@ auto PmuCounter::read() const -> std::expected<std::uint64_t, core::PmuError>
         {
             return std::unexpected(core::PmuError::kReadFailed);
         }
+
         total += value;
     }
 

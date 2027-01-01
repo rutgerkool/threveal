@@ -60,6 +60,7 @@ auto makeMigration(std::uint64_t timestamp_ns, std::uint32_t tid, CpuId src, Cpu
         .dst_cpu = dst,
         .comm = {},
     };
+
     auto name = "thread_" + std::to_string(tid);
     std::copy_n(name.begin(), std::min(name.size(), event.comm.size() - 1), event.comm.begin());
     return event;
@@ -429,6 +430,7 @@ TEST_CASE("MigrationAnalyzer aggregates by type", "[analysis][MigrationAnalyzer]
                                        {
                                            return stats.type == MigrationType::kPToE;
                                        });
+
     REQUIRE(p_to_e != result.type_stats.end());
     REQUIRE(p_to_e->count == 1);
 }
@@ -527,6 +529,7 @@ TEST_CASE("MigrationAnalyzer result counts are consistent", "[analysis][Migratio
     {
         type_sum += stats.count;
     }
+
     REQUIRE(type_sum == result.correlated_migrations);
 
     std::uint32_t thread_sum = 0;
@@ -534,6 +537,7 @@ TEST_CASE("MigrationAnalyzer result counts are consistent", "[analysis][Migratio
     {
         thread_sum += stats.total_migrations;
     }
+
     REQUIRE(thread_sum == result.total_migrations);
 }
 
@@ -860,6 +864,7 @@ TEST_CASE("MigrationAnalyzer compares the sibling's busy time with the measured 
     {
         return makePmuSample(timestamp_ns, 42, cpu, 8'000'000, 4'000'000, 0, 1000, 0);
     };
+
     store.addPmuSample(makeLowPerfSample(1'000'000, 42, 4));
     store.addPmuSample(makeLowPerfSample(2'000'000, 42, 4));
     store.addMigration(makeMigration(2'500'000, 42, 4, 0));
@@ -1148,6 +1153,7 @@ TEST_CASE("MigrationAnalyzer averages speed changes as a geometric mean",
                                                {
                                                    return impact.event.tid == 44;
                                                });
+
         REQUIRE(idle_after != result.impacts.end());
         REQUIRE_FALSE(idle_after->speed_change.has_value());
         REQUIRE(result.type_stats[0].avg_speed_change.value() == Approx(1.0));

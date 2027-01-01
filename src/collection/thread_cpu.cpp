@@ -98,6 +98,7 @@ auto readAllowedCpus(pid_t tid) -> std::expected<std::vector<core::CpuId>, std::
             cpus.push_back(static_cast<core::CpuId>(cpu));
         }
     }
+
     return cpus;
 }
 

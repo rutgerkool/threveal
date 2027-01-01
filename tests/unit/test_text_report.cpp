@@ -66,6 +66,7 @@ auto makeResult(std::vector<ThreadStatistics> threads) -> AnalysisResult
         .avg_branch_miss_delta = 0.0,
         .avg_confidence = 0.84,
     });
+
     result.thread_stats = std::move(threads);
     return result;
 }
@@ -183,6 +184,7 @@ TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output
         .avg_ipc_delta = 0.114,
         .avg_speed_change = 0.31,
     });
+
     result.sibling_stats.push_back(SiblingStats{
         .type = MigrationType::kEToP,
         .p_core_sibling = SiblingActivity::kBusy,
@@ -190,6 +192,7 @@ TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output
         .avg_ipc_delta = -0.21,
         .avg_speed_change = -0.125,
     });
+
     result.sibling_stats.push_back(SiblingStats{
         .type = MigrationType::kEToP,
         .p_core_sibling = SiblingActivity::kIdle,
@@ -197,6 +200,7 @@ TEST_CASE("Text report splits cross-type migrations by P-core sibling", "[output
         .avg_ipc_delta = 0.05,
         .avg_speed_change = std::nullopt,
     });
+
     auto report = formatTextReport(result, kDuration);
 
     REQUIRE(contains(report, "By P-core sibling"));

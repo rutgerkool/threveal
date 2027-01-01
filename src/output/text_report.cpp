@@ -44,6 +44,7 @@ auto averageOrDash(double average, std::uint32_t count) -> std::string
     {
         return "-";
     }
+
     return fmt::format("{:+.3f}", average);
 }
 
@@ -86,6 +87,7 @@ void appendPlacement(std::string& out, std::span<const analysis::ThreadPlacement
             total_ns += time.running_ns;
         }
     }
+
     if (total_ns == 0)
     {
         return;
@@ -101,6 +103,7 @@ void appendPlacement(std::string& out, std::span<const analysis::ThreadPlacement
         {
             continue;
         }
+
         auto share =
             kPercent * static_cast<double>(time.running_ns) / static_cast<double>(total_ns);
         auto speed = time.instructionsPerSecond().value_or(0.0) / kNsPerSecond;
@@ -117,6 +120,7 @@ auto runningNs(const analysis::ThreadPlacement& thread) -> std::uint64_t
     {
         total += time.running_ns;
     }
+
     return total;
 }
 
@@ -136,10 +140,12 @@ void appendThreadPlacement(std::string& out, std::span<const analysis::ThreadPla
             threads.push_back(&thread);
         }
     }
+
     if (threads.empty())
     {
         return;
     }
+
     std::ranges::stable_sort(threads, std::ranges::greater{},
                              [](const auto* thread)
                              {
@@ -161,8 +167,10 @@ void appendThreadPlacement(std::string& out, std::span<const analysis::ThreadPla
                 kPercent * static_cast<double>(thread->placements.at(i).running_ns) / total;
             fmt::format_to(std::back_inserter(out), "{:>{}.0f}%", share, kShareWidths.at(i));
         }
+
         out += '\n';
     }
+
     if (threads.size() > kMaxReportedThreads)
     {
         fmt::format_to(std::back_inserter(out), "  ... and {} more threads\n",
@@ -179,6 +187,7 @@ auto percent(std::optional<double> fraction) -> std::string
     {
         return "-";
     }
+
     return fmt::format("{:+.1f}%", *fraction * kPercent);
 }
 
@@ -220,6 +229,7 @@ void appendTypeStats(std::string& out, const analysis::AnalysisResult& result)
             core::toString(stats.type), countCell(stats.count), percent(stats.avg_speed_change),
             stats.avg_ipc_delta, stats.avg_cache_miss_delta, stats.avg_confidence);
     }
+
     appendFewNote(out, std::ranges::any_of(result.type_stats,
                                            [](const auto& stats)
                                            {
@@ -241,6 +251,7 @@ auto describe(analysis::SiblingActivity activity) -> std::string_view
         case analysis::SiblingActivity::kUnknown:
             break;
     }
+
     return "unknown";
 }
 
@@ -261,6 +272,7 @@ void appendSiblingStats(std::string& out, const analysis::AnalysisResult& result
                        countCell(stats.count), percent(stats.avg_speed_change),
                        stats.avg_ipc_delta);
     }
+
     appendFewNote(out, std::ranges::any_of(result.sibling_stats,
                                            [](const auto& stats)
                                            {
@@ -287,6 +299,7 @@ void appendThreads(std::string& out, const analysis::AnalysisResult& result)
         {
             break;
         }
+
         fmt::format_to(
             std::back_inserter(out), "  {:>8}  {:<16} {:>6} {:>5} {:>5} {:>5} {:>5} {:>9} {:>9}\n",
             stats.tid, stats.comm, stats.total_migrations, stats.p_to_e_migrations,

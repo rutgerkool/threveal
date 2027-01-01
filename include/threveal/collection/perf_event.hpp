@@ -91,6 +91,7 @@ enum class PmuEventType : std::uint8_t
         case PmuEventType::kBranchMisses:
             return "branch-misses";
     }
+
     return "unknown";
 }
 

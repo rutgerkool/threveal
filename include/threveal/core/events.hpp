@@ -77,6 +77,7 @@ enum class MigrationType : std::uint8_t
         case MigrationType::kUnknown:
             return "Unknown";
     }
+
     return "Invalid";
 }
 
@@ -189,6 +190,7 @@ struct PmuSample
         {
             return 0.0;
         }
+
         return static_cast<double>(instructions) / static_cast<double>(cycles);
     }
 
@@ -203,6 +205,7 @@ struct PmuSample
         {
             return 0.0;
         }
+
         return static_cast<double>(llc_misses) / static_cast<double>(llc_references);
     }
 
@@ -217,6 +220,7 @@ struct PmuSample
         {
             return 0.0;
         }
+
         return static_cast<double>(branch_misses) / static_cast<double>(instructions);
     }
 
@@ -232,6 +236,7 @@ struct PmuSample
         {
             return 0.0;
         }
+
         return static_cast<double>(instructions) * kNanosecondsPerSecond /
                static_cast<double>(running_ns);
     }
@@ -247,6 +252,7 @@ struct PmuSample
         {
             return 0.0;
         }
+
         return static_cast<double>(cycles) / static_cast<double>(running_ns);
     }
 };

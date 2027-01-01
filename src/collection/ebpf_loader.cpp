@@ -41,6 +41,7 @@ auto errnoToEbpfError(int err) -> EbpfError
     {
         return EbpfError::kPermissionDenied;
     }
+
     return EbpfError::kLoadFailed;
 }
 
@@ -66,6 +67,7 @@ void visitEveryCpu()
                 static_cast<void>(sched_setaffinity(0, sizeof(only), &only));
             }
         });
+
     visitor.join();
 }
 
@@ -125,6 +127,7 @@ auto EbpfLoader::create() -> std::expected<EbpfLoader, EbpfError>
         {
             return std::unexpected(EbpfError::kPermissionDenied);
         }
+
         return std::unexpected(EbpfError::kOpenFailed);
     }
 
@@ -201,6 +204,7 @@ auto EbpfLoader::ringBufferFd() const noexcept -> int
     {
         return -1;
     }
+
     return bpf_map__fd(skel_->maps.events);
 }
 
@@ -235,8 +239,10 @@ auto EbpfLoader::readCpuBusyTimes(std::uint64_t now_ns) const
         {
             busy_ns += now_ns - activity.last_switch_ns;
         }
+
         busy_times.push_back(busy_ns);
     }
+
     return busy_times;
 }
 

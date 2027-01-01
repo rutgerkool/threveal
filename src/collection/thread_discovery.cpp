@@ -45,6 +45,7 @@ auto listThreads(pid_t pid) -> std::expected<std::vector<pid_t>, std::error_code
             tids.push_back(tid);
         }
     }
+
     if (error)
     {
         return std::unexpected(error);
@@ -62,6 +63,7 @@ auto readThreadName(pid_t pid, pid_t tid) -> std::optional<std::string>
     {
         return std::nullopt;
     }
+
     return name;
 }
 

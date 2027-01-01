@@ -143,6 +143,7 @@ TEST_CASE("ratesBetween computes every rate over the window", "[analysis][pmu_in
         .llc_references = 100,
         .branch_misses = 5,
     };
+
     CounterTotals to{
         .instructions = 3000,
         .cycles = 2000,

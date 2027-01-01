@@ -49,6 +49,7 @@ auto unsignedField(const json& value, const char* key) -> T
     {
         throw std::out_of_range(key);
     }
+
     return static_cast<T>(field.get<std::uint64_t>());
 }
 
@@ -65,8 +66,10 @@ auto cpuList(const json& value, const char* key) -> std::vector<core::CpuId>
         {
             throw std::out_of_range(key);
         }
+
         cpus.push_back(static_cast<core::CpuId>(cpu.get<std::uint64_t>()));
     }
+
     return cpus;
 }
 
@@ -168,23 +171,28 @@ auto recordingFromJson(const json& value) -> std::expected<Recording, RecordingE
         .events = {},
         .thread_names = {},
     };
+
     for (const auto& thread : value.at("threads"))
     {
         recording.thread_names.emplace(unsignedField<std::uint32_t>(thread, "tid"),
                                        thread.at("name").get<std::string>());
     }
+
     for (const auto& migration : value.at("migrations"))
     {
         recording.events.addMigration(migrationFromJson(migration));
     }
+
     for (const auto& sample : value.at("samples"))
     {
         recording.events.addPmuSample(sampleFromJson(sample));
     }
+
     for (const auto& sample : value.at("cpu_samples"))
     {
         recording.events.addCpuSample(cpuSampleFromJson(sample));
     }
+
     return recording;
 }
 
@@ -229,6 +237,7 @@ auto serializeRecording(const Recording& recording) -> std::string
         {"samples", std::move(samples)},
         {"cpu_samples", std::move(cpu_samples)},
     };
+
     return document.dump();
 }
 
@@ -279,6 +288,7 @@ auto saveRecording(const Recording& recording, const std::filesystem::path& path
         std::filesystem::remove(temporary, error);
         return std::unexpected(RecordingError::kCannotWrite);
     }
+
     return {};
 }
 
@@ -303,6 +313,7 @@ auto loadRecording(const std::filesystem::path& path) -> std::expected<Recording
         {
             return std::unexpected(RecordingError::kCannotRead);
         }
+
         return parseRecording(text);
     }
     catch (const std::ios_base::failure&)

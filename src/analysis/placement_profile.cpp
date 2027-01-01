@@ -65,6 +65,7 @@ auto busyShare(std::span<const core::CpuSample> samples, std::uint64_t start_ns,
     {
         return std::nullopt;
     }
+
     return busy_ns / covered_ns;
 }
 
@@ -81,6 +82,7 @@ auto placementOf(core::CpuId cpu, std::uint64_t start_ns, std::uint64_t end_ns,
     {
         return std::nullopt;
     }
+
     if (*type == core::CoreType::kECore)
     {
         return Placement::kECore;
@@ -98,6 +100,7 @@ auto placementOf(core::CpuId cpu, std::uint64_t start_ns, std::uint64_t end_ns,
     {
         return Placement::kPCoreUnknown;
     }
+
     return (*share >= kSharedBusyShare) ? Placement::kPCoreShared : Placement::kPCoreAlone;
 }
 
@@ -110,6 +113,7 @@ auto PlacementTime::instructionsPerSecond() const noexcept -> std::optional<doub
     {
         return std::nullopt;
     }
+
     return static_cast<double>(instructions) * kNanosecondsPerSecond /
            static_cast<double>(running_ns);
 }
@@ -161,6 +165,7 @@ auto profilePlacement(const EventStore& store, const core::TopologyMap& topology
     {
         profile.push_back(thread);
     }
+
     return profile;
 }
 

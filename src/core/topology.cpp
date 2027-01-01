@@ -345,6 +345,7 @@ auto TopologyMap::smtSiblingOf(CpuId cpu_id) const noexcept -> std::optional<Cpu
             return other;
         }
     }
+
     return std::nullopt;
 }
 
@@ -390,6 +391,7 @@ auto TopologyMap::loadFromSysfs() -> std::expected<TopologyMap, TopologyError>
     {
         fallback_result->loadSmtData();
     }
+
     return fallback_result;
 }
 
@@ -402,6 +404,7 @@ void TopologyMap::buildLookupTable()
     {
         max_cpu = std::max(max_cpu, cpu);
     }
+
     for (CpuId cpu : e_cores_)
     {
         max_cpu = std::max(max_cpu, cpu);
@@ -430,6 +433,7 @@ void TopologyMap::loadSmtData()
     {
         max_cpu = std::max(max_cpu, cpu);
     }
+
     for (CpuId cpu : e_cores_)
     {
         max_cpu = std::max(max_cpu, cpu);
@@ -519,6 +523,7 @@ auto formatCpuList(std::span<const CpuId> cpus) -> std::string
         {
             result += ',';
         }
+
         result += std::to_string(sorted[first]);
         if (last > first)
         {
@@ -528,6 +533,7 @@ auto formatCpuList(std::span<const CpuId> cpus) -> std::string
 
         first = last + 1;
     }
+
     return result;
 }
 

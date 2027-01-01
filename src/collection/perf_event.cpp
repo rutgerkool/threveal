@@ -91,6 +91,7 @@ auto readPmuType(const std::filesystem::path& pmu_dir) -> std::optional<std::uin
     {
         return std::nullopt;
     }
+
     return type;
 }
 
@@ -107,27 +108,22 @@ auto makeEventAttr(PmuEventType event, std::uint32_t pmu_type, CountedCode code)
     switch (event)
     {
         case PmuEventType::kCycles:
-
             // Total CPU cycles elapsed
             return makeHardwareEventAttr(PERF_COUNT_HW_CPU_CYCLES, pmu_type, code);
 
         case PmuEventType::kInstructions:
-
             // Retired instructions
             return makeHardwareEventAttr(PERF_COUNT_HW_INSTRUCTIONS, pmu_type, code);
 
         case PmuEventType::kBranchMisses:
-
             // Branch predictions that were incorrect
             return makeHardwareEventAttr(PERF_COUNT_HW_BRANCH_MISSES, pmu_type, code);
 
         case PmuEventType::kLlcReferences:
-
             // Last-level cache references
             return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_REFERENCES, pmu_type, code);
 
         case PmuEventType::kLlcMisses:
-
             // Last-level cache misses
             return makeHardwareEventAttr(PERF_COUNT_HW_CACHE_MISSES, pmu_type, code);
     }
@@ -142,26 +138,22 @@ auto errnoToPmuError(int err) noexcept -> core::PmuError
     {
         case EACCES:
         case EPERM:
-
             // User lacks CAP_PERFMON capability or perf_event_paranoid is too high.
             return core::PmuError::kPermissionDenied;
 
         case ENOENT:
         case ENODEV:
         case EOPNOTSUPP:
-
             // The requested event is not available on this CPU or kernel.
             return core::PmuError::kEventNotSupported;
 
         case ESRCH:
         case EINVAL:
-
             // Invalid PID/TID specified, or invalid combination of parameters
             return core::PmuError::kInvalidTarget;
 
         case EMFILE:
         case ENFILE:
-
             // Too many open file descriptors or PMU hardware counters exhausted.
             return core::PmuError::kTooManyEvents;
 
@@ -186,6 +178,7 @@ auto detectCorePmuTypes(std::string_view event_source_dir) -> std::vector<std::u
     {
         types.push_back(kDefaultPmuType);
     }
+
     return types;
 }
 
@@ -195,6 +188,7 @@ auto corePmuTypesFor(int cpu) -> std::vector<std::uint32_t>
     {
         return {kDefaultPmuType};
     }
+
     return detectCorePmuTypes();
 }
 

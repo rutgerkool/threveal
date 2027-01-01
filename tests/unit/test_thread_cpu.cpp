@@ -38,6 +38,7 @@ auto makeStatLine(std::string_view comm, std::string_view processor) -> std::str
         line += ' ';
         line += (field == 39) ? std::string(processor) : std::string("0");
     }
+
     return line;
 }
 
