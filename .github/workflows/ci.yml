@@ -121,6 +121,7 @@ jobs:
             build/test_time_windows
             build/test_recording
             build/test_text_report
+            build/test_launcher
             build/test_ebpf_loader
             build/test_migration_tracker
           retention-days: 7
@@ -172,6 +173,7 @@ jobs:
           chmod +x build/test_time_windows
           chmod +x build/test_recording
           chmod +x build/test_text_report
+          chmod +x build/test_launcher
           chmod +x build/test_ebpf_loader
           chmod +x build/test_migration_tracker
 
@@ -192,6 +194,7 @@ jobs:
           ./build/test_time_windows
           ./build/test_recording
           ./build/test_text_report
+          ./build/test_launcher
           ./build/test_ebpf_loader
           ./build/test_migration_tracker
 
