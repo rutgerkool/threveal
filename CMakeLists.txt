@@ -119,6 +119,7 @@ add_library(threveal_core STATIC
   src/collection/pmu_group.cpp
   src/collection/pmu_sampler.cpp
   src/collection/cpu_sampler.cpp
+  src/recorder/launcher.cpp
 )
 target_link_libraries(threveal_core PUBLIC fmt::fmt PRIVATE nlohmann_json::nlohmann_json)
 
