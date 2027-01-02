@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cerrno>
+#include <csignal>
 #include <expected>
 #include <span>
 #include <string>
@@ -41,6 +42,9 @@ auto lastError() -> std::error_code
     char released = 0;
     if (read(release_fd, &released, 1) == 1)
     {
+        sigset_t none;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, nullptr);
         execvp(argv.front(), argv.data());
     }
 

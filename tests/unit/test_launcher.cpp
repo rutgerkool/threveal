@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <chrono>
 #include <filesystem>
+#include <pthread.h>
 #include <signal.h>
 #include <string>
 #include <sys/types.h>
@@ -46,6 +47,27 @@ TEST_CASE("LaunchedProgram holds the program until released", "[recorder][launch
 
     REQUIRE(program->release().has_value());
     auto status = program->waitForExit();
+    REQUIRE(status.has_value());
+    REQUIRE(WIFEXITED(*status));
+    REQUIRE(WEXITSTATUS(*status) == 0);
+}
+
+TEST_CASE("LaunchedProgram runs the program with no signals blocked", "[recorder][launcher]")
+{
+    sigset_t interrupt;
+    sigemptyset(&interrupt);
+    sigaddset(&interrupt, SIGINT);
+    sigset_t previous;
+    pthread_sigmask(SIG_BLOCK, &interrupt, &previous);
+
+    std::vector<std::string> command{"grep", "-q", "^SigBlk:[[:space:]]*0*$", "/proc/self/status"};
+    auto program = LaunchedProgram::launch(command);
+    pthread_sigmask(SIG_SETMASK, &previous, nullptr);
+    REQUIRE(program.has_value());
+
+    REQUIRE(program->release().has_value());
+    auto status = program->waitForExit();
+
     REQUIRE(status.has_value());
     REQUIRE(WIFEXITED(*status));
     REQUIRE(WEXITSTATUS(*status) == 0);
