@@ -11,23 +11,29 @@
 #include "threveal/core/topology.hpp"
 #include "threveal/core/types.hpp"
 #include "threveal/output/text_report.hpp"
+#include "threveal/recorder/launcher.hpp"
 #include "threveal/recorder/recorder.hpp"
 #include "threveal/storage/recording.hpp"
 
 #include <CLI/CLI.hpp>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <ctime>
 #include <exception>
+#include <expected>
 #include <fmt/format.h>
+#include <optional>
 #include <pthread.h>
 #include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -46,6 +52,7 @@ constexpr int kExitFailure = 1;
 struct RecordArgs
 {
     pid_t pid = 0;
+    std::vector<std::string> command;
     double duration_s = 10.0;
     std::string output = "threveal-recording.json";
 };
@@ -190,19 +197,74 @@ void warnIfSingleCoreType(pid_t pid)
                threveal::core::formatCpuList(all_cpus), pid);
 }
 
+/**
+ *  Turns how a started program ended into an exit code, the way a shell does.
+ */
+auto exitCodeOf(const std::expected<int, std::error_code>& status) -> int
+{
+    constexpr int kSignalExitBase = 128;
+    if (status && WIFEXITED(*status))
+    {
+        return WEXITSTATUS(*status);
+    }
+
+    if (status && WIFSIGNALED(*status))
+    {
+        return kSignalExitBase + WTERMSIG(*status);
+    }
+
+    return kExitFailure;
+}
+
 auto runRecord(const RecordArgs& args) -> int
 {
     InterruptWatcher interrupts;
 
-    fmt::print("Recording process {} for up to {} s, press Ctrl-C to stop early\n", args.pid,
+    std::optional<threveal::recorder::LaunchedProgram> program;
+    auto pid = args.pid;
+    if (!args.command.empty())
+    {
+        auto launched = threveal::recorder::LaunchedProgram::launch(args.command);
+        if (!launched)
+        {
+            fmt::print(stderr, "threveal: cannot start {}: {}\n", args.command.front(),
+                       launched.error().message());
+            return kExitFailure;
+        }
+
+        program.emplace(std::move(*launched));
+        pid = program->pid();
+    }
+
+    fmt::print("Recording process {} for up to {} s, press Ctrl-C to stop early\n", pid,
                args.duration_s);
     std::fflush(stdout);
-    warnIfSingleCoreType(args.pid);
+    warnIfSingleCoreType(pid);
 
     auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(args.duration_s));
-    auto recording = threveal::recorder::recordProcess({.pid = args.pid, .duration = duration},
-                                                       interrupts.token());
+    threveal::recorder::RecorderOptions options{.pid = pid, .duration = duration};
+
+    std::atomic<bool> exited = false;
+    std::expected<int, std::error_code> status = std::unexpected(std::error_code{});
+    std::jthread waiter;
+    if (program)
+    {
+        options.on_ready = [&]
+        {
+            if (program->release())
+            {
+                waiter = std::jthread(
+                    [&]
+                    {
+                        status = program->waitForExit();
+                        exited = true;
+                    });
+            }
+        };
+    }
+
+    auto recording = threveal::recorder::recordProcess(options, interrupts.token());
     if (!recording)
     {
         fmt::print(stderr, "threveal: cannot record: {}\n", describe(recording.error()));
@@ -219,7 +281,18 @@ auto runRecord(const RecordArgs& args) -> int
     fmt::print("Recorded {} migrations and {} samples over {:.2f} s to {}\n",
                recording->events.migrationCount(), recording->events.pmuSampleCount(),
                static_cast<double>(recording->duration_ns) / 1e9, args.output);
-    return kExitSuccess;
+    if (!waiter.joinable())
+    {
+        return kExitSuccess;
+    }
+
+    if (!exited)
+    {
+        fmt::print("Waiting for process {} to exit\n", pid);
+    }
+
+    waiter.join();
+    return exitCodeOf(status);
 }
 
 auto runAnalyze(const std::string& path) -> int
@@ -246,10 +319,12 @@ auto run(int argc, char** argv) -> int
 
     RecordArgs record_args;
     auto* record =
-        app.add_subcommand("record", "Record a running process's migrations and performance");
-    record->add_option("-p,--pid", record_args.pid, "Process to record")
-        ->required()
-        ->check(kPositive);
+        app.add_subcommand("record", "Record a running process, or start a program and record it");
+    auto* pid =
+        record->add_option("-p,--pid", record_args.pid, "Process to record")->check(kPositive);
+    auto* command = record->add_option("command", record_args.command,
+                                       "Program and arguments to start, after --");
+    pid->excludes(command);
     record->add_option("-d,--duration", record_args.duration_s, "Seconds to record at most")
         ->check(kPositive)
         ->capture_default_str();
@@ -265,6 +340,12 @@ auto run(int argc, char** argv) -> int
 
     if (*record)
     {
+        if (record_args.pid == 0 && record_args.command.empty())
+        {
+            fmt::print(stderr, "threveal: record needs -p or a program to start after --\n");
+            return kExitFailure;
+        }
+
         return runRecord(record_args);
     }
 
