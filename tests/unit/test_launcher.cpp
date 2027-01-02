@@ -9,13 +9,47 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cerrno>
+#include <chrono>
 #include <filesystem>
 #include <signal.h>
 #include <string>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <thread>
 #include <vector>
 
 using threveal::recorder::LaunchedProgram;
+
+TEST_CASE("LaunchedProgram runs the program once released", "[recorder][launcher]")
+{
+    std::vector<std::string> command{"sh", "-c", "exit 3"};
+    auto program = LaunchedProgram::launch(command);
+    REQUIRE(program.has_value());
+
+    REQUIRE(program->release().has_value());
+    auto status = program->waitForExit();
+
+    REQUIRE(status.has_value());
+    REQUIRE(WIFEXITED(*status));
+    REQUIRE(WEXITSTATUS(*status) == 3);
+}
+
+TEST_CASE("LaunchedProgram holds the program until released", "[recorder][launcher]")
+{
+    std::vector<std::string> command{"true"};
+    auto program = LaunchedProgram::launch(command);
+    REQUIRE(program.has_value());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    auto exe = "/proc/" + std::to_string(program->pid()) + "/exe";
+    REQUIRE(std::filesystem::read_symlink(exe) == std::filesystem::read_symlink("/proc/self/exe"));
+
+    REQUIRE(program->release().has_value());
+    auto status = program->waitForExit();
+    REQUIRE(status.has_value());
+    REQUIRE(WIFEXITED(*status));
+    REQUIRE(WEXITSTATUS(*status) == 0);
+}
 
 TEST_CASE("LaunchedProgram ends a program that is never released", "[recorder][launcher]")
 {

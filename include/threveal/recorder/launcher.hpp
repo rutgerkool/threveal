@@ -18,7 +18,7 @@ namespace threveal::recorder
 {
 
 /**
- *  A new process that waits before running a program.
+ *  A new process that runs a program once it is released.
  */
 class LaunchedProgram
 {
@@ -33,7 +33,7 @@ class LaunchedProgram
         -> std::expected<LaunchedProgram, std::error_code>;
 
     /**
-     *  Ends the process without running the program, and waits for it.
+     *  Ends the process and waits for it if it was never released.
      */
     ~LaunchedProgram();
 
@@ -52,6 +52,20 @@ class LaunchedProgram
      *  @return     The process ID, which stays the same once the program runs.
      */
     [[nodiscard]] auto pid() const noexcept -> pid_t;
+
+    /**
+     *  Lets the program run.
+     *
+     *  @return     Nothing, or the reason the process could not be released.
+     */
+    [[nodiscard]] auto release() -> std::expected<void, std::error_code>;
+
+    /**
+     *  Waits for the process to end.
+     *
+     *  @return     Its status as waitpid() reports it, or the reason waiting failed.
+     */
+    [[nodiscard]] auto waitForExit() const -> std::expected<int, std::error_code>;
 
   private:
     LaunchedProgram(pid_t pid, int release_fd) noexcept;

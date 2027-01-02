@@ -114,4 +114,35 @@ auto LaunchedProgram::pid() const noexcept -> pid_t
     return pid_;
 }
 
+auto LaunchedProgram::release() -> std::expected<void, std::error_code>
+{
+    if (release_fd_ < 0)
+    {
+        return std::unexpected(std::make_error_code(std::errc::invalid_argument));
+    }
+
+    constexpr char kReleased = 1;
+    auto sent = send(release_fd_, &kReleased, 1, MSG_NOSIGNAL);
+    auto error = lastError();
+    close(release_fd_);
+    release_fd_ = -1;
+    if (sent != 1)
+    {
+        return std::unexpected(error);
+    }
+
+    return {};
+}
+
+auto LaunchedProgram::waitForExit() const -> std::expected<int, std::error_code>
+{
+    int status = 0;
+    if (waitpid(pid_, &status, 0) < 0)
+    {
+        return std::unexpected(lastError());
+    }
+
+    return status;
+}
+
 }  // namespace threveal::recorder
